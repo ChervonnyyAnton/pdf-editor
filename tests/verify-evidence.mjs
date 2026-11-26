@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import istanbul from 'istanbul-lib-coverage';
 import { parse } from 'yaml';
 import { appName, appSource, instrumentApp } from './coverage-source.mjs';
@@ -39,8 +40,23 @@ function browserReport(path) {
   return { url: report.config.metadata.appUrl, cases, stats: report.stats, errors: report.errors };
 }
 
-function functionReport(browser) {
-  const { coverage: seed } = instrumentApp();
+function assertCoverageShape(counters, seed, label) {
+  for (const [map, counts] of [['statementMap', 's'], ['fnMap', 'f'], ['branchMap', 'b']]) {
+    if (!isDeepStrictEqual(counters?.[map], seed[map])
+      || !isDeepStrictEqual(Object.keys(counters[counts] ?? {}), Object.keys(seed[counts]))) {
+      throw new Error(`Coverage map from ${label} differs from the static ${map}`);
+    }
+    for (const [id, value] of Object.entries(counters[counts])) {
+      const hits = counts === 'b' ? value : [value];
+      if (!Array.isArray(hits) || (counts === 'b' && hits.length !== seed.b[id].length)
+        || !hits.every(hit => Number.isSafeInteger(hit) && hit >= 0)) {
+        throw new Error(`Invalid ${counts} counter ${id} from ${label}`);
+      }
+    }
+  }
+}
+
+function functionReport(browser, seed) {
   const map = istanbul.createCoverageMap({ [appSource]: seed });
   const witnesses = new Map(Object.keys(seed.f).map(id => [id, []]));
   const passingCases = browser.cases.filter(item => item.status === 'passed' && item.expected === 'passed');
@@ -52,10 +68,8 @@ function functionReport(browser) {
     if (!passed.has(JSON.stringify([result.title, result.project, result.retry]))) continue;
     if (result.sourceDigest !== sourceDigest) throw new Error(`Stale counters from ${result.title}`);
     const counters = result.coverage[appSource];
-    if (!counters || JSON.stringify(counters.fnMap) !== JSON.stringify(seed.fnMap)) {
-      throw new Error(`Coverage map from ${result.title} differs from the static map`);
-    }
-    map.merge(result.coverage);
+    assertCoverageShape(counters, seed, result.title);
+    map.merge({ [appSource]: counters });
     for (const [id, hits] of Object.entries(counters.f)) {
       if (hits) witnesses.get(id).push(result.title);
     }
@@ -164,23 +178,61 @@ function pagesEvidence(build, deployed) {
 }
 
 const build = browserReport(process.env.PDF_BUILD_REPORT || 'reports/build-tests.json');
-const functions = publicCheck ? readJSON('reports/function-coverage.json') : functionReport(build);
-const counts = functions.summary.functions;
+// The implicit else locations lack coordinates. Normalize them exactly as in saved snapshots.
+const seed = JSON.parse(JSON.stringify(instrumentApp().coverage));
+const functions = publicCheck ? readJSON('reports/function-coverage.json') : functionReport(build, seed);
+const counters = readJSON('reports/istanbul-coverage.json')[appSource];
+assertCoverageShape(counters, seed, 'istanbul-coverage.json');
+const summary = istanbul.createFileCoverage(counters).toSummary().toJSON();
+const coverageMetrics = ['functions', 'lines', 'statements', 'branches'];
+const counts = summary.functions;
 const documentedFunctions = [...readFileSync('docs/function-map.md', 'utf8').matchAll(/^\| (\d+:\d+) \|/gm)]
   .map(match => match[1]).sort();
-const actualFunctions = functions.definitions.map(item => `${item.line}:${item.column}`).sort();
+const actualFunctions = Object.values(seed.fnMap).map(({ decl: { start } }) =>
+  `${start.line}:${start.column + 1}`).sort();
 const completeMap = JSON.stringify(documentedFunctions) === JSON.stringify(actualFunctions);
 if (!completeMap) console.error('Function locations in docs/function-map.md differ from Istanbul');
-const allFunctions = completeMap && functions.sourceDigest === sourceDigest && counts.covered === counts.total && counts.total > 0
-  && functions.definitions.every(definition => definition.hits > 0 && definition.tests.length > 0);
-for (const [metric, value] of Object.entries(functions.summary)) {
-  console.log(`${metric}: ${value.covered}/${value.total} (${value.pct}%)`);
+const allCoverage = completeMap && functions.sourceDigest === sourceDigest
+  && isDeepStrictEqual(summary, functions.summary)
+  && coverageMetrics.every(metric => {
+    const { covered, total, skipped } = summary[metric];
+    return total > 0 && covered === total && skipped === 0;
+  })
+  && Object.values(counters.s).every(hits => hits > 0)
+  && Object.values(counters.f).every(hits => hits > 0)
+  && Object.values(counters.b).every(branch => branch.every(hits => hits > 0))
+  && functions.definitions.length === counts.total
+  && functions.definitions.every((definition, id) => {
+    const { name, decl: { start } } = seed.fnMap[id];
+    return definition.name === name && definition.line === start.line
+      && definition.column === start.column + 1 && definition.hits === counters.f[id]
+      && definition.tests.length > 0;
+  });
+
+for (const metric of coverageMetrics) {
+  const { covered, total, pct } = summary[metric];
+  console.log(`${metric}: ${covered}/${total} (${pct}%)`);
 }
-for (const entry of functions.definitions.filter(item => item.hits === 0)) {
-  console.log(`uncovered ${functions.source}:${entry.line}:${entry.column} ${entry.name}`);
+for (const [id, hits] of Object.entries(counters.f)) {
+  if (hits) continue;
+  const { name, decl: { start } } = counters.fnMap[id];
+  console.log(`uncovered function ${appSource}:${start.line}:${start.column + 1} ${name}`);
 }
-if (process.argv.includes('--functions')) {
-  if (!allFunctions) process.exitCode = 1;
+for (const [id, hits] of Object.entries(counters.s)) {
+  if (hits) continue;
+  const { line, column } = counters.statementMap[id].start;
+  console.log(`uncovered statement ${appSource}:${line}:${column + 1}`);
+}
+for (const [id, hits] of Object.entries(counters.b)) {
+  const { type, locations } = counters.branchMap[id];
+  for (const [index, hit] of hits.entries()) {
+    if (hit) continue;
+    const { line, column } = locations[index].start.line ? locations[index].start : counters.branchMap[id].loc.start;
+    console.log(`uncovered branch ${appSource}:${line}:${column + 1} (${type} ${id}:${index})`);
+  }
+}
+if (process.argv.includes('--coverage') || process.argv.includes('--functions')) {
+  if (!allCoverage) process.exitCode = 1;
 } else {
   const deployed = publicCheck ? browserReport('reports/pages-tests.json') : undefined;
   const expected = ['docs/specification.md', 'docs/common-requirements.md'].flatMap(file =>
@@ -195,7 +247,7 @@ if (process.argv.includes('--functions')) {
 
   const proofs = {
     perf: perfEvidence(), pages: pagesEvidence(build, deployed),
-    functions: { passed: allFunctions, counts },
+    functions: { passed: allCoverage, counts, metrics: summary },
   };
   const rows = expected.filter(id => mappings[id].proof !== 'traceability').map(id => {
     const mapping = mappings[id];

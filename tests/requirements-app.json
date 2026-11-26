@@ -35,7 +35,10 @@
     "19.4 — rapid uploads leave the newest PDF open",
     "a slow file read cannot replace the newer document or its edits",
     "the 50 MiB file limit includes its boundary and invalid replacements preserve edited data",
-    "reset and disposal failures leave an empty editor and permit a new session"
+    "reset and disposal failures leave an empty editor and permit a new session",
+    "replacement wins while the previous file is still parsing",
+    "a replacement selected during worker download opens exactly once",
+    "a superseded first-page read cannot install its old session"
   ],
   "E-F04": [
     "7.1 — page nav card is hidden before upload",
@@ -76,7 +79,8 @@
     "18.2 — rapid tool switching",
     "disabled tools stay hidden after saving configuration and reloading",
     "page navigation and rotation stay local to each page and honor disabled controls",
-    "keyboard placement announces coordinates and clears interrupted or secondary gestures"
+    "keyboard placement announces coordinates and clears interrupted or secondary gestures",
+    "stale controls cannot navigate, write text or download outside their valid state"
   ],
   "E-F08": [
     "renders original content and keeps edits across page changes, rotation and repeat exports",
@@ -119,7 +123,9 @@
     "two-click shapes and styled text export at phone width",
     "an unrenderable overlay hides the obsolete preview and can be corrected in place",
     "validates glyphs and retries a failed font without losing a newer draft or sending document data",
-    "applies all standard typefaces and rejects a single glyph outside horizontal or vertical bounds"
+    "applies all standard typefaces and rejects a single glyph outside horizontal or vertical bounds",
+    "a delayed font (supported) cannot add to a replacement document",
+    "a delayed font (unavailable) cannot add to a replacement document"
   ],
   "E-F13": [
     "keeps point sizes and explicit blank lines on a rotated cropped UserUnit page",
@@ -158,7 +164,8 @@
     "validates glyphs and retries a failed font without losing a newer draft or sending document data",
     "clock-controlled notifications, diagnostics and export URLs have bounded lifetimes",
     "failed exports retry cleanly and late completion never downloads the previous session",
-    "download preserves the embedded source font and reproduces the edited preview pixel for pixel"
+    "download preserves the embedded source font and reproduces the edited preview pixel for pixel",
+    "a failing old export leaves the replacement preview and download intact"
   ],
   "E-F17": [
     "11.1 — reset restores initial state",
@@ -173,7 +180,8 @@
     "configured banner width, padding, background and opacity survive PDF export",
     "recovers corrupt preferences and atomically validates, reloads and saves settings",
     "page navigation and rotation stay local to each page and honor disabled controls",
-    "banner dimensions use physical units and stay inside differently rotated and cropped pages"
+    "banner dimensions use physical units and stay inside differently rotated and cropped pages",
+    "rejects an incomplete config and exports readable fallbacks for malformed style settings"
   ],
   "E-F19": [
     "2.1 — debug mode via URL param",
@@ -195,7 +203,9 @@
     "an unrenderable overlay hides the obsolete preview and can be corrected in place",
     "failed exports retry cleanly and late completion never downloads the previous session",
     "a late completed render cannot replace the selected page and refresh retains identical pixels",
-    "download preserves the embedded source font and reproduces the edited preview pixel for pixel"
+    "download preserves the embedded source font and reproduces the edited preview pixel for pixel",
+    "a render error in an edited preview releases its document and refresh recovers",
+    "a stale preview failure keeps the newer version cached within the same document"
   ],
   "E-N01": [
     "opens and downloads an unmodified PDF byte-for-byte at phone width using only the app origin",
@@ -222,7 +232,8 @@
     "clock-controlled notifications, diagnostics and export URLs have bounded lifetimes",
     "failed exports retry cleanly and late completion never downloads the previous session",
     "reset and disposal failures leave an empty editor and permit a new session",
-    "a late completed render cannot replace the selected page and refresh retains identical pixels"
+    "a late completed render cannot replace the selected page and refresh retains identical pixels",
+    "failed worker HTTP status allows the next file to open and missing file selection is inert"
   ],
   "E-N04": [
     "1.2 — skip link is present",

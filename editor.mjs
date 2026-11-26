@@ -421,7 +421,7 @@ async function drawDisclaimer(document, pages, source, rotations, cache, setting
     for (const [index, page] of pages.entries()) {
         const original = await source.getPage(index + 1);
         const angle = (original.rotate + (rotations.get(index) || 0)) % 360;
-        const unit = original.userUnit || 1;
+        const unit = original.userUnit;
         const viewport = original.getViewport({ scale: 1, rotation: angle });
         const width = viewport.width / unit;
         const height = viewport.height / unit;
@@ -532,7 +532,7 @@ async function renderPDFPreview() {
         const viewport = page.getViewport({ scale });
         const surface = document.createElement('canvas');
         const pixelRatio = Math.min(
-            window.devicePixelRatio || 1,
+            window.devicePixelRatio,
             8192 / Math.max(viewport.width, viewport.height),
             Math.sqrt(12000000 / (viewport.width * viewport.height))
         );
@@ -554,7 +554,7 @@ async function renderPDFPreview() {
         canvas.getContext('2d').drawImage(surface, 0, 0);
         canvas.dataset.page = String(pageIndex + 1);
         previewError.hidden = true;
-        view = { viewport, page: pageIndex, scale, unit: page.userUnit || 1 };
+        view = { viewport, page: pageIndex, scale, unit: page.userUnit };
     } catch (error) {
         if (request !== renderVersion) return;
         if (previewTask) {

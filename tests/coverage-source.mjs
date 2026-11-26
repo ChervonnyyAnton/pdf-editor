@@ -26,6 +26,12 @@ function applicationScripts(html) {
   return own;
 }
 
+function assertNoCoverageExclusions(code) {
+  if (/\b(?:istanbul|c8|v8)\s+ignore\b/i.test(code)) {
+    throw new Error('Coverage exclusion directives are not allowed in the application source');
+  }
+}
+
 export function instrumentApp(source = readFileSync(new URL(appSource, root), 'utf8')) {
   const instrumenter = instrument.createInstrumenter({ esModules: appSource.endsWith('.mjs') });
   const html = appSource === 'index.html' ? source : readFileSync(new URL('index.html', root), 'utf8');
@@ -35,12 +41,14 @@ export function instrumentApp(source = readFileSync(new URL(appSource, root), 'u
     const { match, code } = own[0];
     const before = source.slice(0, match.index);
     const blankLines = '\n'.repeat(before.split('\n').length - 1);
+    assertNoCoverageExclusions(code);
     const instrumented = instrumenter.instrumentSync(blankLines + code, appSource);
     source = before + match[1] + instrumented + match[4] + source.slice(match.index + match[0].length);
   } else {
     if (own.length !== 1 || own[0].src !== './editor.mjs' || own[0].type !== 'module' || own[0].code.trim()) {
       throw new Error('Expected exactly one Editor application module');
     }
+    assertNoCoverageExclusions(source);
     source = instrumenter.instrumentSync(source, appSource);
   }
   return { source, coverage: instrumenter.lastFileCoverage() };
