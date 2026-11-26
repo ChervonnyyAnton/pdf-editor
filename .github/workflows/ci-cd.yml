@@ -61,7 +61,7 @@ jobs:
     name: Check PDF output on the public site
     needs: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -70,11 +70,13 @@ jobs:
           cache: npm
       - run: npm ci --omit=optional
       - run: npx playwright install --with-deps chromium firefox webkit
+        timeout-minutes: 10
       - name: Wait for Pages
         env:
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
-        run: curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 "$PAGE_URL" -o /dev/null
+        run: curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --max-time 10 --retry-max-time 90 "$PAGE_URL" -o /dev/null
       - run: npx playwright test '(pdf-output|research[^/]*)\.spec\.ts$' --reporter=line
+        timeout-minutes: 5
         env:
           APP_URL: ${{ needs.deploy.outputs.page_url }}
           PDF_SAVE_SAMPLES: '1'
