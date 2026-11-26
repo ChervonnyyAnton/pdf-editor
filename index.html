@@ -1,0 +1,2022 @@
+<!DOCTYPE html>
+<html lang="de-AT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Editor — King of the AI Jungle</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        /* ═══════════════════════════════════════════════════════════
+           CSS Variables & Reset
+           ═══════════════════════════════════════════════════════════ */
+        :root {
+            --primary: #2e8555;
+            --primary-dark: #246743;
+            --primary-light: #3aad6e;
+            --accent: #e9c46a;
+            --accent-dark: #d4a94a;
+            --bg: #f4f7f5;
+            --bg-card: #ffffff;
+            --text: #1a2e1a;
+            --text-muted: #6b8a6b;
+            --border: #c8d8c8;
+            --danger: #d32f2f;
+            --danger-light: #ffebee;
+            --success: #2e8555;
+            --radius: 8px;
+            --shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        *, *::before, *::after { box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+        }
+
+        /* ── Header ─────────────────────────────────────── */
+        .app-header {
+            background: linear-gradient(135deg, #1a2e1a 0%, var(--primary-dark) 100%);
+            color: white;
+            padding: 1rem 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }
+        .app-header h1 {
+            margin: 0;
+            font-size: clamp(1.1rem, 3vw, 1.5rem);
+            color: var(--accent);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .app-header .subtitle {
+            font-size: 0.8rem;
+            color: #a5d6a7;
+            margin: 0;
+        }
+        .debug-toggle {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.3);
+            color: white;
+            padding: 0.4rem 0.8rem;
+            border-radius: var(--radius);
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: background 0.2s;
+        }
+        .debug-toggle:hover { background: rgba(255,255,255,0.2); }
+        .debug-toggle.active { background: var(--accent); color: var(--text); border-color: var(--accent); }
+
+        /* ── Layout ─────────────────────────────────────── */
+        .app-layout {
+            display: flex;
+            min-height: calc(100vh - 60px);
+        }
+
+        /* ── Sidebar (Tools) ─────────────────────────────── */
+        .sidebar {
+            width: 340px;
+            min-width: 300px;
+            background: var(--bg-card);
+            border-right: 1px solid var(--border);
+            padding: 0.75rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            max-height: calc(100vh - 60px);
+        }
+
+        /* ── Main (Preview) ─────────────────────────────── */
+        .main-preview {
+            flex: 1;
+            padding: 1.5rem;
+            overflow-y: auto;
+            background: #e9ecef;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        /* ── Card ────────────────────────────────────────── */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 0.75rem;
+            box-shadow: var(--shadow);
+        }
+        .card-title {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--primary-dark);
+            margin: 0 0 0.5rem 0;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        /* ── Form elements ──────────────────────────────── */
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.2rem;
+            margin-bottom: 0.4rem;
+        }
+        .form-group:last-child { margin-bottom: 0; }
+        label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #495057;
+        }
+        input, select, textarea {
+            padding: 0.5rem 0.65rem;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-family: inherit;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            background: white;
+        }
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(46,133,85,0.15);
+        }
+        textarea { resize: vertical; min-height: 45px; }
+
+        .form-row {
+            display: flex;
+            gap: 0.4rem;
+        }
+        .form-row > .form-group { flex: 1; }
+
+        /* ── File upload zone ───────────────────────────── */
+        .upload-zone {
+            border: 2px dashed var(--border);
+            border-radius: var(--radius);
+            padding: 1.5rem;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+            background: var(--bg);
+        }
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: var(--primary);
+            background: rgba(46,133,85,0.04);
+        }
+        .upload-zone.dragover {
+            border-color: var(--primary);
+            background: rgba(46,133,85,0.08);
+        }
+        .upload-zone.has-file {
+            border-color: var(--success);
+            background: rgba(46,133,85,0.04);
+        }
+        .upload-zone .upload-icon {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+        .upload-zone .upload-text {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 0.4rem;
+        }
+        .upload-zone .upload-hint {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+        }
+        .upload-zone input[type="file"] {
+            display: none;
+        }
+        .file-info {
+            margin-top: 0.4rem;
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+        .file-info .filename {
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        /* ── Tool toolbar ───────────────────────────────── */
+        .tool-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem;
+        }
+        .tool-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.3rem;
+            padding: 0.4rem 0.6rem;
+            border: 2px solid var(--border);
+            border-radius: 6px;
+            background: white;
+            font-size: 0.8rem;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: var(--text);
+        }
+        .tool-btn:hover {
+            border-color: var(--primary);
+            background: rgba(46,133,85,0.04);
+        }
+        .tool-btn.active {
+            border-color: var(--primary);
+            background: var(--primary);
+            color: white;
+        }
+        .tool-btn.disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        /* ── Buttons ────────────────────────────────────── */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.3rem;
+            padding: 0.5rem 0.75rem;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 0.82rem;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+            font-family: inherit;
+            white-space: nowrap;
+        }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-dark); }
+        .btn-accent { background: var(--accent); color: var(--text); }
+        .btn-accent:hover { background: var(--accent-dark); }
+        .btn-outline {
+            background: transparent;
+            color: var(--primary);
+            border-color: var(--primary);
+        }
+        .btn-outline:hover { background: rgba(46,133,85,0.08); }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-danger:hover { background: #b71c1c; }
+        .btn-sm { padding: 0.35rem 0.6rem; font-size: 0.8rem; }
+        .btn-full { width: 100%; }
+        .btn-row {
+            display: flex;
+            gap: 0.4rem;
+            flex-wrap: wrap;
+        }
+        .btn-row .btn { flex: 1 1 auto; min-width: 0; }
+
+        /* ── Preview canvas / paper ─────────────────────── */
+        .preview-paper {
+            background: white;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            position: relative;
+            display: inline-block;
+        }
+        .preview-paper canvas {
+            display: block;
+            cursor: default;
+        }
+        .preview-paper.tool-text canvas { cursor: text; }
+        .preview-paper.tool-highlight canvas { cursor: crosshair; }
+        .preview-paper.tool-underline canvas { cursor: crosshair; }
+        .preview-paper.tool-shape canvas { cursor: crosshair; }
+
+        .page-nav {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+        .page-nav .page-info { font-weight: 600; color: var(--text); }
+
+        .zoom-controls {
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+        }
+        .zoom-controls .zoom-btn {
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            background: white;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+        .zoom-controls .zoom-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+        .zoom-controls .zoom-value {
+            font-size: 0.8rem;
+            min-width: 45px;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        /* ── Disclaimer overlay ─────────────────────────── */
+        .disclaimer-checkbox {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.4rem;
+            cursor: pointer;
+        }
+        .disclaimer-checkbox input[type="checkbox"] {
+            margin-top: 2px;
+            accent-color: var(--primary);
+        }
+
+        /* ── Canvas annotation markers ──────────────────── */
+        .annotation-marker {
+            position: absolute;
+            pointer-events: none;
+        }
+
+        /* ── Debug panel ────────────────────────────────── */
+        .debug-panel {
+            display: none;
+            background: #1a1a2e;
+            color: #a8e6cf;
+            border-radius: var(--radius);
+            padding: 0.75rem;
+            font-family: "SF Mono", "Fira Code", monospace;
+            font-size: 0.75rem;
+            max-height: 250px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .debug-panel.visible { display: block; }
+        .debug-panel .entry { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .debug-panel .ts { color: #888; }
+        .debug-panel .type { color: var(--accent); font-weight: 700; }
+
+        /* ── Toast ──────────────────────────────────────── */
+        #toast-container {
+            position: fixed;
+            bottom: 16px;
+            right: 16px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .toast {
+            background: #333;
+            color: white;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            opacity: 0;
+            transform: translateY(15px);
+            transition: all 0.3s;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+        .toast.success { background: var(--success); }
+        .toast.warning { background: var(--accent-dark); color: var(--text); }
+        .toast.error { background: var(--danger); }
+
+        /* ── Config editor ──────────────────────────────── */
+        .config-editor {
+            display: none;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        .config-editor.visible { display: flex; }
+        .config-editor textarea {
+            width: 100%;
+            min-height: 300px;
+            font-family: "SF Mono", "Fira Code", monospace;
+            font-size: 0.75rem;
+            padding: 0.5rem;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            resize: vertical;
+            tab-size: 2;
+        }
+
+        /* ── Optional fields ────────────────────────────── */
+        .optional-fields {
+            display: none;
+            margin-top: 0.35rem;
+            padding-top: 0.35rem;
+            border-top: 1px dashed var(--border);
+        }
+        .optional-fields.visible { display: block; }
+        .toggle-optional {
+            background: none;
+            border: none;
+            color: var(--primary);
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 0.25rem 0;
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            width: 100%;
+            text-align: left;
+        }
+        .toggle-optional:hover { color: var(--primary-dark); }
+        .toggle-optional .arrow {
+            display: inline-block;
+            transition: transform 0.2s;
+            font-size: 0.7rem;
+            flex-shrink: 0;
+        }
+        .toggle-optional.open .arrow { transform: rotate(90deg); }
+
+        /* ── Accessibility ──────────────────────────────── */
+        .skip-link {
+            position: absolute;
+            top: -100%;
+            left: 0;
+            background: var(--primary);
+            color: white;
+            padding: 0.5rem 1rem;
+            z-index: 10000;
+            text-decoration: none;
+            border-radius: 0 0 6px 0;
+        }
+        .skip-link:focus { top: 0; }
+        :focus-visible {
+            outline: 3px solid var(--primary);
+            outline-offset: 2px;
+        }
+
+        /* ── No file state ──────────────────────────────── */
+        .no-file-message {
+            text-align: center;
+            padding: 3rem 1rem;
+            color: var(--text-muted);
+        }
+        .no-file-message .icon { font-size: 3rem; margin-bottom: 0.5rem; }
+        .no-file-message .text { font-size: 0.95rem; }
+        .no-file-message .hint { font-size: 0.8rem; margin-top: 0.3rem; }
+
+        /* ── Text input overlay ─────────────────────────── */
+        .text-input-overlay {
+            position: absolute;
+            border: 2px dashed var(--primary);
+            background: rgba(255,255,255,0.9);
+            z-index: 10;
+        }
+        .text-input-overlay textarea {
+            border: none;
+            background: transparent;
+            font-family: inherit;
+            font-size: inherit;
+            resize: both;
+            outline: none;
+            min-width: 100px;
+            min-height: 1.5em;
+            padding: 0.25rem;
+        }
+
+        /* ── Responsive ─────────────────────────────────── */
+        @media (max-width: 900px) {
+            .app-layout { flex-direction: column; }
+            .sidebar {
+                width: 100%;
+                min-width: 0;
+                max-height: none;
+                border-right: none;
+                border-bottom: 1px solid var(--border);
+                overflow-y: auto;
+            }
+            .main-preview { padding: 0.75rem; min-height: auto; }
+            .preview-paper canvas { max-width: 100%; }
+        }
+        @media (max-width: 500px) {
+            .app-header { padding: 0.75rem 1rem; }
+            .app-header h1 { font-size: 1rem; }
+            .sidebar { padding: 0.75rem; }
+            .card { padding: 0.75rem; }
+            .tool-toolbar { flex-wrap: wrap; }
+            .tool-btn { flex: 1 1 auto; }
+            .btn-row { flex-direction: column; }
+            .btn-row .btn { width: 100%; }
+        }
+
+        /* ── Print ──────────────────────────────────────── */
+        @media print {
+            .sidebar, .app-header, .btn-row, .debug-panel, #toast-container, .config-editor {
+                display: none !important;
+            }
+            .main-preview {
+                padding: 0;
+                background: white;
+            }
+            .preview-paper {
+                box-shadow: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <a href="#main-preview" class="skip-link">Zum Inhalt springen</a>
+
+    <header class="app-header">
+        <div>
+            <h1>✏️ PDF Editor</h1>
+            <p class="subtitle">King of the AI Jungle — Konfigurationsgetrieben</p>
+        </div>
+        <button class="debug-toggle" id="debugToggle" aria-label="Debug-Modus umschalten" onclick="toggleDebug()">
+            🐛 Debug
+        </button>
+    </header>
+
+    <div class="app-layout">
+        <!-- ═══ Sidebar ═══ -->
+        <aside class="sidebar" id="sidebar" role="form" aria-label="Editor-Werkzeuge">
+
+            <!-- Upload zone -->
+            <div class="card">
+                <h2 class="card-title">📁 PDF laden</h2>
+                <div class="upload-zone" id="uploadZone" tabindex="0"
+                     role="button" aria-label="PDF-Datei hierher ziehen oder klicken"
+                     ondragover="safe(onDragOver, 'onDragOver')"
+                     ondragleave="safe(onDragLeave, 'onDragLeave')"
+                     ondrop="safe(onDrop, 'onDrop')"
+                     onclick="triggerFileInput()">
+                    <div class="upload-icon">📄</div>
+                    <div class="upload-text">PDF hierher ziehen oder klicken</div>
+                    <div class="upload-hint">Nur PDF-Dateien, max. 50 MB</div>
+                    <input type="file" id="fileInput" accept=".pdf"
+                           aria-label="PDF-Datei auswählen"
+                           onchange="handleFileSelect()">
+                </div>
+                <div class="file-info" id="fileInfo" style="display:none;">
+                    <span class="filename" id="fileName"></span>
+                    <span id="fileSize"></span>
+                </div>
+            </div>
+
+            <!-- Tool selection -->
+            <div class="card">
+                <h2 class="card-title">🔧 Werkzeuge</h2>
+                <div class="tool-toolbar" id="toolToolbar" role="toolbar" aria-label="Editor-Werkzeuge">
+                    <button class="tool-btn active" data-tool="select"
+                            onclick="toggleTool('select')"
+                            aria-label="Auswahl-Werkzeug", aria-pressed="true">
+                        🖱️ Auswählen
+                    </button>
+                    <button class="tool-btn" data-tool="text"
+                            onclick="toggleTool('text')"
+                            aria-label="Text-Werkzeug", aria-pressed="false">
+                        ✏️ Text
+                    </button>
+                    <button class="tool-btn" data-tool="highlight"
+                            onclick="toggleTool('highlight')"
+                            aria-label="Markieren", aria-pressed="false">
+                        🖍️ Markieren
+                    </button>
+                    <button class="tool-btn" data-tool="underline"
+                            onclick="toggleTool('underline')"
+                            aria-label="Unterstreichen", aria-pressed="false">
+                        📏 Unterstreichen
+                    </button>
+                    <button class="tool-btn" data-tool="shape"
+                            onclick="toggleTool('shape')"
+                            aria-label="Form", aria-pressed="false">
+                        ⬜ Form
+                    </button>
+                </div>
+            </div>
+
+            <!-- Text options -->
+            <div class="card" id="cardTextOptions" style="display:none;">
+                <h2 class="card-title">🔤 Text-Optionen</h2>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="textFont">Schriftart</label>
+                        <select id="textFont" aria-label="Schriftart auswählen" onchange="updateTextOptions()">
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="textSize">Größe</label>
+                        <select id="textSize" aria-label="Textgröße auswählen" onchange="updateTextOptions()">
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="textColor">Farbe</label>
+                    <input type="color" id="textColor" value="#000000"
+                           aria-label="Textfarbe auswählen" onchange="updateTextOptions()">
+                </div>
+                <div class="form-group">
+                    <label for="textInput">Texteingabe</label>
+                    <input type="text" id="textInput" placeholder="Text eingeben…"
+                           aria-label="Zu platzierenden Text eingeben">
+                </div>
+                <button class="btn btn-primary btn-sm btn-full" onclick="applyTextOnCanvas()"
+                        aria-label="Text auf PDF anwenden">
+                    ✓ Text anwenden
+                </button>
+            </div>
+
+            <!-- Annotation options -->
+            <div class="card" id="cardAnnotationOptions" style="display:none;">
+                <h2 class="card-title">🎨 Annotation-Optionen</h2>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="annotationColor">Farbe</label>
+                        <input type="color" id="annotationColor" value="#ffff00"
+                               aria-label="Annotationsfarbe auswählen" onchange="updateAnnotationOptions()">
+                    </div>
+                    <div class="form-group" id="shapeTypeGroup" style="display:none;">
+                        <label for="shapeType">Form</label>
+                        <select id="shapeType" aria-label="Formtyp auswählen" onchange="updateAnnotationOptions()">
+                            <option value="rect">Rechteck</option>
+                            <option value="circle">Kreis</option>
+                            <option value="arrow">Pfeil</option>
+                        </select>
+                    </div>
+                </div>
+                <p style="font-size:0.72rem;color:var(--text-muted);margin:0;">
+                    Auf der Seite klicken und ziehen, um die Annotation zu zeichnen.
+                </p>
+            </div>
+
+            <!-- Page navigation -->
+            <div class="card" id="cardPageNav" style="display:none;">
+                <h2 class="card-title">📑 Seite</h2>
+                <div class="page-nav">
+                    <button class="btn btn-outline btn-sm" onclick="goToPrevPage()"
+                            aria-label="Vorherige Seite">◀</button>
+                    <span class="page-info" id="pageInfo">Seite 1 / 1</span>
+                    <button class="btn btn-outline btn-sm" onclick="goToNextPage()"
+                            aria-label="Nächste Seite">▶</button>
+                    <button class="btn btn-outline btn-sm" onclick="rotationPage()"
+                            aria-label="Seite drehen">🔄</button>
+                </div>
+                <div style="margin-top:0.4rem;">
+                    <label for="zoomSelect" style="font-size:0.75rem;">Zoom</label>
+                    <select id="zoomSelect" aria-label="Zoom-Stufe auswählen" onchange="onZoomChange()">
+                        <option value="0.5">50%</option>
+                        <option value="0.75">75%</option>
+                        <option value="1" selected>100%</option>
+                        <option value="1.25">125%</option>
+                        <option value="1.5">150%</option>
+                        <option value="2">200%</option>
+                        <option value="fit-width">Fit Width</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Disclaimer -->
+            <div class="card">
+                <h2 class="card-title">⚠️ Disclaimer</h2>
+                <label class="disclaimer-checkbox">
+                    <input type="checkbox" id="disclaimerCheckbox" checked
+                           aria-label="Disclaimer-Overlay aktivieren" onchange="updateDisclaimer()">
+                    <span id="disclaimerLabel">Disclaimer-Overlay aktivieren</span>
+                </label>
+                <div class="form-group" style="margin-top:0.35rem;">
+                    <label for="disclaimerText">Text</label>
+                    <input type="text" id="disclaimerText" value="🚫 TEST — NICHT VERWENDEN!"
+                           aria-label="Disclaimer-Text" onchange="updateDisclaimerText()">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="disclaimerPosition">Position</label>
+                        <select id="disclaimerPosition" aria-label="Disclaimer-Position" onchange="updateDisclaimer()">
+                            <option value="top">Oben</option>
+                            <option value="bottom">Unten</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="disclaimerColor">Farbe</label>
+                        <input type="color" id="disclaimerColor" value="#d32f2f"
+                               aria-label="Disclaimer-Farbe" onchange="updateDisclaimer()">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="card">
+                <div class="btn-row">
+                    <button class="btn btn-primary" id="exportBtn" onclick="exportPDF()"
+                            aria-label="PDF herunterladen" disabled>
+                        ⬇ PDF exportieren
+                    </button>
+                    <button class="btn btn-accent" id="refreshBtn" onclick="renderPDFPreview()"
+                            aria-label="Vorschau aktualisieren" disabled>
+                        👁 Aktualisieren
+                    </button>
+                </div>
+                <div class="btn-row" style="margin-top:0.5rem;">
+                    <button class="btn btn-outline btn-sm" onclick="toggleConfigEditor()"
+                            aria-label="Konfiguration bearbeiten">
+                        ⚙ Config
+                    </button>
+                    <button class="btn btn-outline btn-sm btn-danger" id="resetBtn" onclick="resetEditor()"
+                            aria-label="Editor zurücksetzen" disabled>
+                        🔄 Zurücksetzen
+                    </button>
+                </div>
+            </div>
+
+            <!-- Config editor -->
+            <div class="card config-editor" id="configEditor">
+                <h2 class="card-title">⚙ Konfiguration bearbeiten</h2>
+                <textarea id="configTextarea" aria-label="JSON-Konfiguration" spellcheck="false"></textarea>
+                <div class="btn-row">
+                    <button class="btn btn-primary btn-sm" onclick="saveConfig()"
+                            aria-label="Konfiguration speichern">
+                        💾 Speichern
+                    </button>
+                    <button class="btn btn-outline btn-sm" onclick="loadConfig()"
+                            aria-label="Config neu laden">
+                        🔄 Reload
+                    </button>
+                </div>
+            </div>
+
+            <!-- Debug output -->
+            <div class="debug-panel" id="debugPanel" aria-live="polite"></div>
+        </aside>
+
+        <!-- ═══ Preview ═══ -->
+        <main class="main-preview" id="main-preview">
+            <div class="no-file-message" id="noFileMessage">
+                <div class="icon">📄</div>
+                <div class="text">Laden Sie eine PDF-Datei, um zu beginnen</div>
+                <div class="hint">Ziehen Sie die Datei in den Upload-Bereich oder klicken Sie darauf</div>
+            </div>
+            <div class="preview-paper" id="previewPaper" style="display:none;">
+                <canvas id="pdfCanvas" aria-label="PDF-Vorschau"></canvas>
+            </div>
+        </main>
+    </div>
+
+    <!-- Toast container -->
+    <div id="toast-container" aria-live="polite" aria-atomic="true" role="status"></div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   CDN compatibility aliases
+   ═══════════════════════════════════════════════════════════ */
+var PDFDocument = PDFLib.PDFDocument;
+var StandardFonts = PDFLib.StandardFonts;
+var RGB = PDFLib.RGB;
+var Degrees = PDFLib.Degrees;
+
+/* ═══════════════════════════════════════════════════════════
+   Embedded Configuration (from config.json)
+   ═══════════════════════════════════════════════════════════ */
+var EMBEDDED_CONFIG = {
+    "_description": "PDF Editor Configuration — Editable on-page. Supports editing existing PDFs with text, annotations, and disclaimer overlay.",
+    "_version": "1.0.0",
+    "app": {
+        "name": "PDF Editor",
+        "version": "1.0.0",
+        "lang": "de-AT"
+    },
+    "disclaimer": {
+        "enabled": true,
+        "text": "🚫 TEST — NICHT VERWENDEN!",
+        "pdf": {
+            "position": "top",
+            "fontSize": "7pt",
+            "color": "#d32f2f",
+            "bgColor": "white",
+            "opacity": 0.9,
+            "padding": "2mm",
+            "width": "100%"
+        }
+    },
+    "editor": {
+        "text": {
+            "enabled": true,
+            "defaultFont": "helvetica",
+            "defaultSize": "10pt",
+            "defaultColor": "#000000",
+            "fonts": ["helvetica", "times", "courier"],
+            "sizes": ["8pt", "9pt", "10pt", "11pt", "12pt", "14pt", "16pt", "18pt", "20pt"]
+        },
+        "annotations": {
+            "highlight": {
+                "enabled": true,
+                "defaultColor": "#ffff00",
+                "opacity": 0.4
+            },
+            "underline": {
+                "enabled": true,
+                "defaultColor": "#0000ff"
+            },
+            "comment": {
+                "enabled": true,
+                "defaultIcon": "Note"
+            },
+            "shape": {
+                "enabled": true,
+                "types": ["rect", "circle", "arrow"],
+                "defaultColor": "#000000"
+            }
+        },
+        "page": {
+            "navigation": true,
+            "zoom": true,
+            "rotation": true,
+            "defaultZoom": "fit-width"
+        }
+    },
+    "export": {
+        "pdfLib": {
+            "version": "1.17.1",
+            "cdn": "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"
+        },
+        "format": "pdf",
+        "quality": "original",
+        "includeFormFields": true
+    }
+};
+
+/* ═══════════════════════════════════════════════════════════
+   State Variables
+   ═══════════════════════════════════════════════════════════ */
+var appConfig = null;
+var pdfDoc = null;          // PDFDocument instance (pdf-lib)
+var currentPage = 0;        // Current page index (0-based)
+var totalPages = 0;
+var currentTool = 'select'; // select, text, highlight, underline, shape
+var pageRotation = 0;       // Page rotation in degrees
+var zoomLevel = 1;
+var textOptions = {
+    font: 'helvetica',
+    size: 10,
+    color: '#000000'
+};
+var annotationOptions = {
+    highlightColor: '#ffff00',
+    highlightOpacity: 0.4,
+    underlineColor: '#0000ff',
+    shapeType: 'rect',
+    shapeColor: '#000000'
+};
+var isDragging = false;
+var dragStart = { x: 0, y: 0 };
+var dragEnd = { x: 0, y: 0 };
+var disclaimerEnabled = true;
+var debugMode = false;
+var debugLog = [];
+
+// Loaded PDF original bytes (for export reset)
+var originalPdfBytes = null;
+var loadedFileName = '';
+
+/* ═══════════════════════════════════════════════════════════
+   Utility Functions
+   ═══════════════════════════════════════════════════════════ */
+var expandHex = function(hex) {
+    hex = hex.replace('#', '');
+    if (hex.length === 3) {
+        hex = hex[0]+hex[0]+hex[1]+hex[1]+hex[2]+hex[2];
+    }
+    return hex;
+};
+
+var hexToRGB = function(hex) {
+    var h = expandHex(hex);
+    return [
+        parseInt(h.slice(0, 2), 16) / 255,
+        parseInt(h.slice(2, 4), 16) / 255,
+        parseInt(h.slice(4, 6), 16) / 255
+    ];
+};
+
+var hexToRGBInt = function(hex) {
+    var h = expandHex(hex);
+    return [
+        parseInt(h.slice(0, 2), 16),
+        parseInt(h.slice(2, 4), 16),
+        parseInt(h.slice(4, 6), 16)
+    ];
+};
+
+const logDebug = function(type, msg) {
+    if (!debugMode) return;
+    var ts = new Date().toLocaleTimeString('de-AT');
+    var entry = '[' + ts + '] [' + type + '] ' + msg;
+    debugLog.push(entry);
+    var panel = document.getElementById('debugPanel');
+    if (panel) {
+        panel.textContent = debugLog.join('\n');
+        panel.scrollTop = panel.scrollHeight;
+    }
+    if (console.log) console.log('[' + ts + '] [' + type + '] ' + msg);
+};
+
+var logError = function(err, context) {
+    var ts = new Date().toLocaleTimeString('de-AT');
+    var msg = context ? 'FEHLER [' + context + ']: ' + (err.message || err) : 'FEHLER: ' + (err.message || err);
+    debugLog.push('[' + ts + '] ' + msg);
+    var panel = document.getElementById('debugPanel');
+    if (panel) {
+        panel.textContent = debugLog.join('\n');
+        panel.scrollTop = panel.scrollHeight;
+    }
+    if (console.error) {
+        console.error('[' + ts + '] ' + msg);
+        console.error(err);
+    }
+    showToast('Fehler: ' + (err.message || err), 'error');
+};
+
+var showToast = function(msg, type) {
+    var container = document.getElementById('toast-container');
+    var el = document.createElement('div');
+    el.className = 'toast ' + (type || '');
+    el.textContent = msg;
+    container.appendChild(el);
+    requestAnimationFrame(function() { el.classList.add('show'); });
+    setTimeout(function() {
+        el.classList.remove('show');
+        setTimeout(function() { if (el.parentNode) el.remove(); }, 300);
+    }, 3000);
+};
+
+var safe = function(fn, name) {
+    return function() {
+        try { return fn.apply(this, arguments); }
+        catch(err) { logError(err, name); }
+    };
+};
+
+/* ═══════════════════════════════════════════════════════════
+   Global Error Listeners
+   ═══════════════════════════════════════════════════════════ */
+window.addEventListener('error', function(e) {
+    logError(e.error || new Error(e.message), 'uncaught');
+    e.preventDefault();
+});
+
+window.addEventListener('unhandledrejection', function(e) {
+    logError(e.reason || new Error('Nicht behandelte Promise-Ablehnung'), 'promise');
+    e.preventDefault();
+});
+
+/* ═══════════════════════════════════════════════════════════
+   Config Management
+   ═══════════════════════════════════════════════════════════ */
+var loadConfig = safe(function() {
+    try {
+        var stored = localStorage.getItem('pdfEditorConfig');
+        if (stored) {
+            var parsed = JSON.parse(stored);
+            if (parsed.app && parsed.editor && parsed.disclaimer) {
+                appConfig = parsed;
+                logDebug('CONFIG', 'Konfiguration aus localStorage geladen');
+                populateEditorUI(appConfig);
+                return;
+            }
+        }
+    } catch(e) {
+        logDebug('CONFIG', 'localStorage ungültig, nutze eingebettete Konfiguration');
+    }
+    appConfig = EMBEDDED_CONFIG;
+    logDebug('CONFIG', 'Eingebettete Standardkonfiguration geladen');
+    populateEditorUI(appConfig);
+}, 'loadConfig');
+
+var saveConfig = safe(function() {
+    try {
+        var textarea = document.getElementById('configTextarea');
+        var raw = textarea.value.trim();
+        var parsed = JSON.parse(raw);
+        if (!parsed.app || !parsed.editor || !parsed.disclaimer) {
+            showToast('Konfiguration fehlt erforderliche Schlüssel: app, editor, disclaimer', 'error');
+            return;
+        }
+        // Validate editor sub-keys if present
+        if (parsed.editor) {
+            if (parsed.editor.text && !Array.isArray(parsed.editor.text.fonts)) {
+                showToast('editor.text.fonts muss ein Array sein', 'error');
+                return;
+            }
+            if (parsed.editor.annotations && !parsed.editor.annotations.enabled) {
+                // Not required, but if present ensure valid type list
+                if (parsed.editor.annotations.types && !Array.isArray(parsed.editor.annotations.types)) {
+                    showToast('editor.annotations.types muss ein Array sein', 'error');
+                    return;
+                }
+            }
+        }
+        // Validate disclaimer sub-key
+        if (parsed.disclaimer && parsed.disclaimer.text && typeof parsed.disclaimer.text !== 'string') {
+            showToast('disclaimer.text muss ein String sein', 'error');
+            return;
+        }
+        appConfig = parsed;
+        try {
+            localStorage.setItem('pdfEditorConfig', raw);
+        } catch(quotaErr) {
+            if (quotaErr.name === 'QuotaExceededError' || quotaErr.code === 22) {
+                showToast('LocalStorage voll — Konfiguration konnte nicht gespeichert werden', 'error');
+                logError(quotaErr, 'localStorageQuota');
+                return;
+            } else {
+                throw quotaErr;
+            }
+        }
+        logDebug('CONFIG', 'Konfiguration gespeichert');
+        showToast('Konfiguration gespeichert', 'success');
+    } catch(e) {
+        showToast('Ungültiges JSON: ' + e.message, 'error');
+        logError(e, 'saveConfig');
+    }
+}, 'saveConfig');
+
+var toggleConfigEditor = safe(function() {
+    var editor = document.getElementById('configEditor');
+    var textarea = document.getElementById('configTextarea');
+    var isVisible = editor.classList.contains('visible');
+    if (!isVisible) {
+        textarea.value = JSON.stringify(appConfig, null, 2);
+    }
+    editor.classList.toggle('visible', !isVisible);
+}, 'toggleConfigEditor');
+
+var populateEditorUI = safe(function(cfg) {
+    // Populate font selector
+    var fontSelect = document.getElementById('textFont');
+    fontSelect.innerHTML = '';
+    var fonts = (cfg.editor && cfg.editor.text && cfg.editor.text.fonts) || ['helvetica', 'times', 'courier'];
+    var fontLabels = { helvetica: 'Helvetica', times: 'Times Roman', courier: 'Courier' };
+    fonts.forEach(function(f) {
+        var opt = document.createElement('option');
+        opt.value = f;
+        opt.textContent = fontLabels[f] || f;
+        fontSelect.appendChild(opt);
+    });
+    fontSelect.value = (cfg.editor.text && cfg.editor.text.defaultFont) || 'helvetica';
+
+    // Populate size selector
+    var sizeSelect = document.getElementById('textSize');
+    sizeSelect.innerHTML = '';
+    var sizes = (cfg.editor && cfg.editor.text && cfg.editor.text.sizes) || ['8', '9', '10', '12', '14', '16', '18', '20'];
+    sizes.forEach(function(s) {
+        var opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = s + 'pt';
+        sizeSelect.appendChild(opt);
+    });
+    sizeSelect.value = ((cfg.editor.text && cfg.editor.text.defaultSize) || '10').replace('pt', '');
+
+    // Set disclaimer text and options
+    var disclaimer = cfg.disclaimer || {};
+    document.getElementById('disclaimerText').value = disclaimer.text || '🚫 TEST — NICHT VERWENDEN!';
+    document.getElementById('disclaimerPosition').value = (disclaimer.pdf && disclaimer.pdf.position) || 'top';
+    document.getElementById('disclaimerColor').value = (disclaimer.pdf && disclaimer.pdf.color) || '#d32f2f';
+    document.getElementById('disclaimerCheckbox').checked = disclaimer.enabled !== false;
+
+    // Set annotation default colors
+    var annotations = (cfg.editor && cfg.editor.annotations) || {};
+    if (annotations.highlight && annotations.highlight.defaultColor) {
+        annotationOptions.highlightColor = annotations.highlight.defaultColor;
+    }
+    if (annotations.underline && annotations.underline.defaultColor) {
+        annotationOptions.underlineColor = annotations.underline.defaultColor;
+    }
+    if (annotations.shape && annotations.shape.defaultColor) {
+        annotationOptions.shapeColor = annotations.shape.defaultColor;
+    }
+    document.getElementById('annotationColor').value = annotationOptions.highlightColor;
+
+    // Set text defaults
+    if (cfg.editor.text) {
+        textOptions.font = cfg.editor.text.defaultFont || 'helvetica';
+        textOptions.size = parseInt((cfg.editor.text.defaultSize || '10').replace('pt', '')) || 10;
+        textOptions.color = cfg.editor.text.defaultColor || '#000000';
+    }
+
+    // Update text option values to reflect config
+    fontSelect.value = textOptions.font;
+    sizeSelect.value = String(textOptions.size);
+    document.getElementById('textColor').value = textOptions.color;
+    document.getElementById('disclaimerLabel').textContent =
+        'Disclaimer-Overlay aktivieren (' + (disclaimer.text || '') + ')';
+}, 'populateEditorUI');
+
+/* ═══════════════════════════════════════════════════════════
+   File Upload Handlers
+   ═══════════════════════════════════════════════════════════ */
+var triggerFileInput = safe(function() {
+    document.getElementById('fileInput').click();
+}, 'triggerFileInput');
+
+var handleFileSelect = safe(function(e) {
+    var file = e.target.files[0];
+    if (file) processFile(file);
+}, 'handleFileSelect');
+
+var onDragOver = safe(function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.classList.add('dragover');
+}, 'onDragOver');
+
+var onDragLeave = safe(function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.classList.remove('dragover');
+}, 'onDragLeave');
+
+var onDrop = safe(function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.classList.remove('dragover');
+    var file = e.dataTransfer.files[0];
+    if (file) processFile(file);
+}, 'onDrop');
+
+var processFile = safe(function(file) {
+    // Validate file type
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+        showToast('Nur PDF-Dateien erlaubt', 'error');
+        return;
+    }
+
+    // Validate file size (max 50MB)
+    if (file.size > 50 * 1024 * 1024) {
+        showToast('Datei zu groß (max. 50 MB)', 'error');
+        return;
+    }
+
+    loadedFileName = file.name;
+
+    // Update upload zone visual
+    var uploadZone = document.getElementById('uploadZone');
+    uploadZone.classList.add('has-file');
+    uploadZone.querySelector('.upload-text').textContent = 'PDF geladen: ' + file.name;
+
+    // Show file info
+    var fileInfo = document.getElementById('fileInfo');
+    fileInfo.style.display = 'block';
+    document.getElementById('fileName').textContent = file.name;
+    document.getElementById('fileSize').textContent = ' (' + formatFileSize(file.size) + ')';
+
+    // Read file
+    var reader = new FileReader();
+    reader.onload = safe(function(e) {
+        var arrayBuffer = e.target.result;
+        originalPdfBytes = arrayBuffer.slice(0);
+
+        // Load PDF into pdf-lib
+        PDFDocument.load(arrayBuffer).then(function(doc) {
+            pdfDoc = doc;
+            totalPages = pdfDoc.getPageCount();
+            currentPage = 0;
+            pageRotation = 0;
+
+            logDebug('UPLOAD', 'PDF geladen: ' + file.name + ' (' + totalPages + ' Seiten, ' + formatFileSize(file.size) + ')');
+            showToast('PDF geladen: ' + file.name, 'success');
+
+            // Enable controls
+            document.getElementById('exportBtn').disabled = false;
+            document.getElementById('refreshBtn').disabled = false;
+            document.getElementById('resetBtn').disabled = false;
+            document.getElementById('cardPageNav').style.display = 'block';
+
+            // Show preview
+            document.getElementById('noFileMessage').style.display = 'none';
+            document.getElementById('previewPaper').style.display = 'inline-block';
+
+            renderPDFPreview();
+            updatePageInfo();
+        }).catch(function(err) {
+            logError(err, 'loadPDF');
+            showToast('PDF konnte nicht geladen werden', 'error');
+        });
+    }, 'fileReaderOnLoad');
+    reader.readAsArrayBuffer(file);
+}, 'processFile');
+
+var formatFileSize = function(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+};
+
+/* ═══════════════════════════════════════════════════════════
+   PDF Rendering (to canvas for preview)
+   ═══════════════════════════════════════════════════════════ */
+var renderPDFPreview = safe(function() {
+    if (!pdfDoc) return;
+
+    var canvas = document.getElementById('pdfCanvas');
+    var ctx = canvas.getContext('2d');
+    var pages = pdfDoc.getPages();
+
+    if (currentPage < 0 || currentPage >= pages.length) return;
+    var page = pages[currentPage];
+    var { width, height } = page.getSize();
+
+    // Handle rotation
+    var rotation = page.getRotation().angle + pageRotation;
+    var needsSwap = (rotation % 180) !== 0;
+    var pageW = needsSwap ? height : width;
+    var pageH = needsSwap ? width : height;
+
+    // Apply zoom
+    var zoom = zoomLevel;
+    if (zoomLevel === 0) { // fit-width placeholder, handled in onChange
+        var containerWidth = document.getElementById('main-preview').clientWidth - 48;
+        zoom = Math.min(containerWidth / pageW, 2);
+    }
+
+    var scale = zoom;
+    var displayWidth = pageW * scale;
+    var displayHeight = pageH * scale;
+
+    // Set canvas size
+    canvas.width = Math.round(displayWidth);
+    canvas.height = Math.round(displayHeight);
+
+    // Clear canvas
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Render page to canvas using pdf-lib's drawToCanvas (direct, synchronous)
+    try {
+        renderPageOnCanvas(ctx, page, scale, displayWidth, displayHeight, rotation);
+    } catch(renderErr) {
+        // Fallback: try direct rendering with scale
+        try {
+            page.drawToCanvas(ctx, {
+                x: 0,
+                y: 0,
+                width: page.getWidth() * scale,
+                height: page.getHeight() * scale
+            });
+        } catch(fallbackErr) {
+            logError(fallbackErr, 'renderPDFPreview-fallback');
+        }
+    }
+
+    // Draw disclaimer overlay on canvas if enabled
+    if (disclaimerEnabled) {
+        renderDisclaimerOnCanvas(ctx, canvas.width, canvas.height);
+    }
+
+    // Draw annotation markers (drag start/end)
+    if (isDragging && currentTool !== 'select') {
+        drawDragAnnotation(ctx);
+    }
+
+    logDebug('RENDER', 'Seite ' + (currentPage + 1) + ' gerendert (' + Math.round(width) + 'x' + Math.round(height) + 'px)');
+
+}, 'renderPDFPreview');
+
+var renderPageOnCanvas = safe(function(ctx, page, scale, w, h, rotation) {
+    // pdf-lib drawPage API: page.drawToCanvas(ctx, options)
+    // The origin is bottom-left in pdf-lib, but canvas context uses top-left
+    // We need to flip and translate the canvas context
+    ctx.save();
+
+    // The page dimensions in pdf-lib coordinates
+    var pageWidth = page.getWidth();
+    var pageHeight = page.getHeight();
+
+    // Scale to fit the display
+    ctx.scale(scale, scale);
+
+    // Draw the page — pdf-lib's drawToCanvas handles coordinate transformation
+    page.drawToCanvas(ctx, {
+        x: 0,
+        y: 0,
+        width: pageWidth,
+        height: pageHeight
+    });
+
+    ctx.restore();
+}, 'renderPageOnCanvas');
+
+var renderDisclaimerOnCanvas = safe(function(ctx, canvasW, canvasH) {
+    var disclaimerText = document.getElementById('disclaimerText').value || appConfig.disclaimer.text;
+    var position = document.getElementById('disclaimerPosition').value;
+    var color = document.getElementById('disclaimerColor').value;
+    var rgb = hexToRGBInt(color);
+
+    // Semi-transparent background
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    var bannerH = 30;
+    var yPos = position === 'top' ? 2 : canvasH - bannerH - 2;
+    ctx.fillRect(1, yPos, canvasW - 2, bannerH);
+
+    // Colored border
+    ctx.fillStyle = 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',0.85)';
+    if (position === 'top') {
+        ctx.fillRect(1, yPos, canvasW - 2, 4);
+    } else {
+        ctx.fillRect(1, yPos + bannerH - 4, canvasW - 2, 4);
+    }
+
+    // Text
+    ctx.fillStyle = color;
+    ctx.font = 'bold 11px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(disclaimerText, canvasW / 2, yPos + bannerH / 2);
+}, 'renderDisclaimerOnCanvas');
+
+var drawDragAnnotation = safe(function(ctx) {
+    var x = Math.min(dragStart.x, dragEnd.x);
+    var y = Math.min(dragStart.y, dragEnd.y);
+    var w = Math.abs(dragEnd.x - dragStart.x);
+    var h = Math.abs(dragEnd.y - dragStart.y);
+
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = 'rgba(46,133,85,0.7)';
+    ctx.lineWidth = 2;
+
+    if (currentTool === 'shape') {
+        ctx.strokeRect(x, y, w, h);
+    } else {
+        ctx.strokeRect(x, y, w, h);
+    }
+
+    ctx.restore();
+}, 'drawDragAnnotation');
+
+/* ═══════════════════════════════════════════════════════════
+   Page Navigation
+   ═══════════════════════════════════════════════════════════ */
+var goToPrevPage = safe(function() {
+    if (currentPage > 0) {
+        currentPage--;
+        pageRotation = 0;
+        window._lastAnnotation = null;
+        renderPDFPreview();
+        updatePageInfo();
+        logDebug('PAGE', 'Zu Seite ' + (currentPage + 1) + ' gewechselt');
+    }
+}, 'goToPrevPage');
+
+var goToNextPage = safe(function() {
+    if (currentPage < totalPages - 1) {
+        currentPage++;
+        pageRotation = 0;
+        window._lastAnnotation = null;
+        renderPDFPreview();
+        updatePageInfo();
+        logDebug('PAGE', 'Zu Seite ' + (currentPage + 1) + ' gewechselt');
+    }
+}, 'goToNextPage');
+
+var rotationPage = safe(function() {
+    pageRotation = (pageRotation + 90) % 360;
+    renderPDFPreview();
+    logDebug('PAGE', 'Seite gedreht: ' + pageRotation + '°');
+}, 'rotationPage');
+
+var updatePageInfo = safe(function() {
+    document.getElementById('pageInfo').textContent = 'Seite ' + (currentPage + 1) + ' / ' + totalPages;
+}, 'updatePageInfo');
+
+var onZoomChange = safe(function(e) {
+    var val = e.target.value;
+    if (val === 'fit-width') {
+        var containerWidth = document.getElementById('main-preview').clientWidth - 60;
+        if (pdfDoc) {
+            var page = pdfDoc.getPages()[currentPage];
+            var pageW = page.getWidth();
+            zoomLevel = Math.min(containerWidth / pageW, 3);
+        }
+    } else {
+        zoomLevel = parseFloat(val) || 1;
+    }
+    // Update displayed value
+    var select = document.getElementById('zoomSelect');
+    var displayVal = zoomLevel < 1 ? Math.round(zoomLevel * 100) + '%' : Math.round(zoomLevel * 100) + '%';
+    if (val !== 'fit-width') select.value = val;
+    renderPDFPreview();
+    logDebug('ZOOM', 'Zoom: ' + displayVal);
+}, 'onZoomChange');
+
+/* ═══════════════════════════════════════════════════════════
+   Tool Management
+   ═══════════════════════════════════════════════════════════ */
+var toggleTool = safe(function(tool) {
+    if (!pdfDoc) {
+        showToast('Bitte zuerst eine PDF laden', 'warning');
+        return;
+    }
+
+    // If switching away from text tool, clear text input
+    if (currentTool === 'text' && tool !== 'text') {
+        document.getElementById('textInput').value = '';
+    }
+
+    currentTool = tool;
+
+    // Update button states
+    document.querySelectorAll('.tool-btn').forEach(function(btn) {
+        var isActive = btn.dataset.tool === tool;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', String(isActive));
+    });
+
+    // Show/hide option panels
+    var showTextOptions = (tool === 'text');
+    var showAnnotationOptions = (tool === 'highlight' || tool === 'underline' || tool === 'shape');
+
+    document.getElementById('cardTextOptions').style.display = showTextOptions ? 'block' : 'none';
+    document.getElementById('cardAnnotationOptions').style.display = showAnnotationOptions ? 'block' : 'none';
+
+    // Show shape type selector only for shape tool
+    document.getElementById('shapeTypeGroup').style.display = tool === 'shape' ? 'block' : 'none';
+
+    // Update canvas cursor via CSS class
+    var paper = document.getElementById('previewPaper');
+    paper.className = 'preview-paper';
+    if (tool === 'text') paper.classList.add('tool-text');
+    else if (tool === 'highlight' || tool === 'underline' || tool === 'shape') paper.classList.add('tool-' + tool);
+
+    logDebug('TOOL', 'Werkzeug gewählt: ' + tool);
+    showToast('Werkzeug: ' + getToolLabel(tool), 'success');
+}, 'toggleTool');
+
+var getToolLabel = function(tool) {
+    var labels = {
+        select: 'Auswählen',
+        text: 'Text',
+        highlight: 'Markieren',
+        underline: 'Unterstreichen',
+        shape: 'Form'
+    };
+    return labels[tool] || tool;
+};
+
+var updateTextOptions = safe(function() {
+    textOptions.font = document.getElementById('textFont').value;
+    textOptions.size = parseInt(document.getElementById('textSize').value) || 10;
+    textOptions.color = document.getElementById('textColor').value;
+    logDebug('TEXT-OPTIONS', 'Schrift: ' + textOptions.font + ', Größe: ' + textOptions.size + 'pt, Farbe: ' + textOptions.color);
+}, 'updateTextOptions');
+
+var updateAnnotationOptions = safe(function() {
+    annotationOptions.highlightColor = document.getElementById('annotationColor').value;
+    annotationOptions.underlineColor = document.getElementById('annotationColor').value;
+    annotationOptions.shapeColor = document.getElementById('annotationColor').value;
+    annotationOptions.shapeType = document.getElementById('shapeType').value;
+    logDebug('ANNOTATION-OPTIONS', 'Farbe: ' + annotationOptions.highlightColor + ', Form: ' + annotationOptions.shapeType);
+}, 'updateAnnotationOptions');
+
+/* ═══════════════════════════════════════════════════════════
+   Canvas Interaction (click & drag)
+   ═══════════════════════════════════════════════════════════ */
+var canvas = document.getElementById('pdfCanvas');
+
+/* Store handler refs for cleanup on reset */
+var canvasMouseDownHandler, canvasMouseMoveHandler, canvasMouseUpHandler, canvasClickHandler;
+
+var setupCanvasHandlers = function() {
+    canvasMouseDownHandler = safe(function(e) {
+        if (!pdfDoc || currentTool === 'select') return;
+
+        var rect = canvas.getBoundingClientRect();
+        var x = e.clientX - rect.left;
+        var y = e.clientY - rect.top;
+
+        isDragging = true;
+        dragStart = { x: x, y: y };
+        dragEnd = { x: x, y: y };
+
+        logDebug('INPUT', 'Mausklick auf Canvas: (' + Math.round(x) + ',' + Math.round(y) + ')');
+    }, 'canvasMouseDown');
+
+    canvasMouseMoveHandler = safe(function(e) {
+        if (!isDragging) return;
+
+        var rect = canvas.getBoundingClientRect();
+        dragEnd = {
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top
+        };
+
+        // Re-render to show drag rectangle
+        renderPDFPreview();
+
+        // Draw drag overlay
+        var ctx = canvas.getContext('2d');
+        drawDragAnnotation(ctx);
+    }, 'canvasMouseMove');
+
+    canvasMouseUpHandler = safe(function(e) {
+        if (!isDragging || !pdfDoc) {
+            isDragging = false;
+            return;
+        }
+
+        var rect = canvas.getBoundingClientRect();
+        dragEnd = {
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top
+        };
+
+        // Convert canvas coordinates to PDF coordinates
+        var page = pdfDoc.getPages()[currentPage];
+        var pageW = page.getWidth();
+        var pageH = page.getHeight();
+        var scale = canvas.width / (pageW);
+
+        // pdf-lib origin: bottom-left. Canvas origin: top-left
+        var pdfX1 = dragStart.x / scale;
+        var pdfY1 = pageH - (dragStart.y / scale);
+        var pdfX2 = dragEnd.x / scale;
+        var pdfY2 = pageH - (dragEnd.y / scale);
+
+        // Store for use on apply
+        window._lastAnnotation = {
+            x1: Math.min(pdfX1, pdfX2),
+            y1: Math.min(pdfY1, pdfY2),
+            x2: Math.max(pdfX1, pdfX2),
+            y2: Math.max(pdfY1, pdfY2),
+            width: Math.abs(pdfX2 - pdfX1),
+            height: Math.abs(pdfY2 - pdfY1)
+        };
+
+        isDragging = false;
+        logDebug('INPUT', 'Zeichnung abgeschlossen: (' + Math.round(dragStart.x) + ',' + Math.round(dragStart.y) + ') → (' + Math.round(dragEnd.x) + ',' + Math.round(dragEnd.y) + ')');
+    }, 'canvasMouseUp');
+
+    canvasClickHandler = safe(function(e) {
+        if (!pdfDoc || currentTool !== 'text') return;
+        // For text tool, clicking sets position — text applied via button
+        var rect = canvas.getBoundingClientRect();
+        var x = e.clientX - rect.left;
+        var y = e.clientY - rect.top;
+
+        // Store click position for text placement
+        window._lastTextPosition = { x: x, y: y };
+
+        // Auto-select text if empty
+        var textInput = document.getElementById('textInput');
+        if (!textInput.value) {
+            textInput.focus();
+        }
+    }, 'canvasClick');
+
+    canvas.addEventListener('mousedown', canvasMouseDownHandler);
+    canvas.addEventListener('mousemove', canvasMouseMoveHandler);
+    canvas.addEventListener('mouseup', canvasMouseUpHandler);
+    canvas.addEventListener('click', canvasClickHandler);
+};
+
+var teardownCanvasHandlers = function() {
+    canvas.removeEventListener('mousedown', canvasMouseDownHandler);
+    canvas.removeEventListener('mousemove', canvasMouseMoveHandler);
+    canvas.removeEventListener('mouseup', canvasMouseUpHandler);
+    canvas.removeEventListener('click', canvasClickHandler);
+    canvasMouseDownHandler = null;
+    canvasMouseMoveHandler = null;
+    canvasMouseUpHandler = null;
+    canvasClickHandler = null;
+    // Clear stale global state
+    window._lastTextPosition = null;
+    window._lastAnnotation = null;
+};
+
+// Register handlers at startup
+setupCanvasHandlers();
+
+var applyTextOnCanvas = safe(function() {
+    if (!pdfDoc) {
+        showToast('Kein PDF geladen', 'error');
+        return;
+    }
+
+    var text = document.getElementById('textInput').value.trim();
+    if (!text) {
+        showToast('Bitte Text eingeben', 'warning');
+        return;
+    }
+
+    // Determine position: click position or center
+    var page = pdfDoc.getPages()[currentPage];
+    var pageW = page.getWidth();
+    var pageH = page.getHeight();
+    var scale = canvas.width / (pageW * zoomLevel);
+    var textX = 0, textY = 0;
+
+    if (window._lastTextPosition) {
+        textX = window._lastTextPosition.x / scale;
+        textY = pageH - (window._lastTextPosition.y / scale);
+    } else {
+        textX = pageW / 4;
+        textY = pageH / 2;
+    }
+
+    addTextToPDF(textX, textY, text, textOptions).then(function() {
+        showToast('Text hinzugefügt', 'success');
+        logDebug('TEXT', 'Text "' + text.substring(0, 30) + '" auf Seite ' + (currentPage + 1));
+        renderPDFPreview();
+    }).catch(function(err) {
+        logError(err, 'applyTextOnCanvas');
+    });
+}, 'applyTextOnCanvas');
+
+var addTextToPDF = safe(async function(x, y, text, options) {
+    var pages = pdfDoc.getPages();
+    var page = pages[currentPage];
+
+    // Embed font
+    var font;
+    var StandardFonts = PDFLib.StandardFonts;
+    switch (options.font) {
+        case 'times':
+            font = await pdfDoc.embedFont(StandardFonts.TimesRoman);
+            break;
+        case 'courier':
+            font = await pdfDoc.embedFont(StandardFonts.Courier);
+            break;
+        default:
+            font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    }
+
+    // Convert hex color to pdf-lib RGB
+    var color = hexToRGB(options.color);
+
+    // pdf-lib origin is bottom-left
+    page.drawText(text, {
+        x: x,
+        y: y,
+        size: options.size,
+        font: font,
+        color: PDFLib.RGB(color[0], color[1], color[2])
+    });
+}, 'addTextToPDF');
+
+/* ═══════════════════════════════════════════════════════════
+   Annotation Tools (add on export)
+   ═══════════════════════════════════════════════════════════ */
+var addHighlightToPDF = safe(async function(annot) {
+    if (!annot || annot.width === 0 || annot.height === 0) return;
+
+    var page = pdfDoc.getPages()[currentPage];
+    var color = hexToRGB(annotationOptions.highlightColor);
+
+    page.drawRectangle({
+        x: annot.x1,
+        y: annot.y1,
+        width: annot.width,
+        height: annot.height,
+        color: PDFLib.RGB(color[0], color[1], color[2]),
+        opacity: annotationOptions.highlightOpacity || 0.4,
+        borderColor: PDFLib.RGB(color[0], color[1], color[2]),
+        borderWidth: 0
+    });
+}, 'addHighlightToPDF');
+
+var addUnderlineToPDF = safe(async function(annot) {
+    if (!annot || annot.width === 0) return;
+
+    var page = pdfDoc.getPages()[currentPage];
+    var color = hexToRGB(annotationOptions.underlineColor);
+
+    // Underline: thin rectangle at bottom of selection
+    var underlineY = annot.y1;
+    var underlineHeight = 2;
+
+    page.drawRectangle({
+        x: annot.x1,
+        y: underlineY,
+        width: annot.width,
+        height: underlineHeight,
+        color: PDFLib.RGB(color[0], color[1], color[2]),
+        borderColor: PDFLib.RGB(color[0], color[1], color[2]),
+        borderWidth: 0
+    });
+}, 'addUnderlineToPDF');
+
+var addShapeToPDF = safe(async function(annot) {
+    if (!annot) return;
+
+    var page = pdfDoc.getPages()[currentPage];
+    var color = hexToRGB(annotationOptions.shapeColor);
+    var rgb = PDFLib.RGB(color[0], color[1], color[2]);
+    var shapeType = annotationOptions.shapeType || 'rect';
+
+    if (shapeType === 'rect') {
+        page.drawRectangle({
+            x: annot.x1,
+            y: annot.y1,
+            width: annot.width,
+            height: annot.height,
+            borderColor: rgb,
+            color: null, // no fill
+            borderWidth: 2
+        });
+    } else if (shapeType === 'circle') {
+        // Approximate circle with a rounded rectangle
+        var cx = annot.x1 + annot.width / 2;
+        var cy = annot.y1 + annot.height / 2;
+        var radiusX = Math.max(annot.width / 2, 10);
+        var radiusY = Math.max(annot.height / 2, 10);
+
+        // Use drawRectangle with rounding as approximation
+        page.drawRectangle({
+            x: annot.x1,
+            y: annot.y1,
+            width: annot.width,
+            height: annot.height,
+            borderColor: rgb,
+            color: null,
+            borderWidth: 2,
+           CornerRadius: Math.min(radiusX, radiusY)
+        });
+    } else if (shapeType === 'arrow') {
+        // Draw arrow as a line with a triangle head
+        var startX = annot.x1;
+        var startY = annot.y1 + annot.height / 2;
+        var endX = annot.x2;
+        var endY = annot.y2 || (annot.y1 + annot.height / 2);
+
+        // Draw line
+        page.drawText('', {
+            x: startX,
+            y: startY,
+            size: 0,
+            font: await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica),
+            color: rgb
+        });
+
+        // Draw as a thin rectangle along the arrow direction
+        if (annot.width > annot.height) {
+            // Horizontal arrow
+            page.drawRectangle({
+                x: startX,
+                y: startY - 1,
+                width: annot.width,
+                height: 2,
+                color: rgb,
+                borderColor: rgb,
+                borderWidth: 0
+            });
+            // Arrow head (triangle)
+            var headSize = 10;
+            page.drawRectangle({
+                x: endX - headSize,
+                y: endY - headSize / 2,
+                width: headSize,
+                height: headSize,
+                color: rgb,
+                borderColor: rgb,
+                borderWidth: 0
+            });
+        } else {
+            // Vertical arrow
+            page.drawRectangle({
+                x: startX + annot.width / 2 - 1,
+                y: annot.y1,
+                width: 2,
+                height: annot.height,
+                color: rgb,
+                borderColor: rgb,
+                borderWidth: 0
+            });
+            page.drawRectangle({
+                x: endX - 5,
+                y: endY - headSize,
+                width: headSize * 2,
+                height: headSize,
+                color: rgb,
+                borderColor: rgb,
+                borderWidth: 0
+            });
+        }
+    }
+}, 'addShapeToPDF');
+
+/* ═══════════════════════════════════════════════════════════
+   Disclaimer Management
+   ═══════════════════════════════════════════════════════════ */
+var updateDisclaimer = safe(function() {
+    disclaimerEnabled = document.getElementById('disclaimerCheckbox').checked;
+    renderPDFPreview();
+    logDebug('DISCLAIMER', 'Disclaimer: ' + (disclaimerEnabled ? 'aktiviert' : 'deaktiviert'));
+}, 'updateDisclaimer');
+
+var updateDisclaimerText = safe(function() {
+    var text = document.getElementById('disclaimerText').value;
+    appConfig.disclaimer.text = text;
+    document.getElementById('disclaimerLabel').textContent =
+        'Disclaimer-Overlay aktivieren (' + text + ')';
+    renderPDFPreview();
+    logDebug('DISCLAIMER-TEXT', 'Disclaimer-Text geändert');
+}, 'updateDisclaimerText');
+
+var addDisclaimerToAllPages = safe(async function() {
+    if (!disclaimerEnabled || !appConfig.disclaimer.text) return;
+
+    var pages = pdfDoc.getPages();
+    var text = appConfig.disclaimer.text;
+    var color = hexToRGB((appConfig.disclaimer.pdf && appConfig.disclaimer.pdf.color) || '#d32f2f');
+    var rgbColor = PDFLib.RGB(color[0], color[1], color[2]);
+    var font = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+    var fontSize = parseInt((appConfig.disclaimer.pdf && appConfig.disclaimer.pdf.fontSize) || '7');
+    var position = (appConfig.disclaimer.pdf && appConfig.disclaimer.pdf.position) || 'top';
+
+    pages.forEach(function(page) {
+        var { width, height } = page.getSize();
+        var bannerY = position === 'top' ? height - 18 : 2;
+        var bannerWidth = width - 4;
+
+        // Banner background
+        page.drawRectangle({
+            x: 2,
+            y: bannerY,
+            width: bannerWidth,
+            height: 16,
+            color: PDFLib.RGB(1, 1, 1), // white
+            opacity: appConfig.disclaimer.pdf && appConfig.disclaimer.pdf.opacity !== undefined
+                ? appConfig.disclaimer.pdf.opacity
+                : 0.9,
+            borderColor: rgbColor,
+            borderWidth: 1
+        });
+
+        // Banner text
+        page.drawText(text, {
+            x: width / 2,
+            y: bannerY + 8,
+            size: fontSize,
+            font: font,
+            color: rgbColor,
+            align: 'center'
+        });
+    });
+}, 'addDisclaimerToAllPages');
+
+/* ═══════════════════════════════════════════════════════════
+   PDF Export (pdf-lib)
+   ═══════════════════════════════════════════════════════════ */
+var exportPDF = safe(async function() {
+    if (!pdfDoc) {
+        showToast('Kein PDF geladen', 'error');
+        return;
+    }
+
+    logDebug('EXPORT', 'PDF-Export gestartet');
+    showToast('PDF wird erstellt…', 'success');
+
+    try {
+        // Add disclaimer to all pages if enabled
+        if (disclaimerEnabled) {
+            await addDisclaimerToAllPages();
+        }
+
+        // Add annotations (from current page if any drawn)
+        if (window._lastAnnotation && currentTool !== 'select') {
+            var annot = window._lastAnnotation;
+            if (currentTool === 'highlight') {
+                await addHighlightToPDF(annot);
+            } else if (currentTool === 'underline') {
+                await addUnderlineToPDF(annot);
+            } else if (currentTool === 'shape') {
+                await addShapeToPDF(annot);
+            }
+        }
+
+        // Save PDF
+        var bytes = await pdfDoc.save();
+        var blob = new Blob([bytes], { type: 'application/pdf' });
+        var url = URL.createObjectURL(blob);
+
+        var a = document.createElement('a');
+        var baseName = loadedFileName.replace(/\.pdf$/i, '');
+        a.href = url;
+        a.download = 'editiert_' + baseName + '_' + Date.now() + '.pdf';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        logDebug('EXPORT', 'PDF exportiert: ' + a.download);
+        showToast('PDF erfolgreich heruntergeladen', 'success');
+    } catch(err) {
+        logError(err, 'exportPDF');
+        showToast('PDF-Export fehlgeschlagen', 'error');
+    }
+}, 'exportPDF');
+
+/* ═══════════════════════════════════════════════════════════
+   Reset Editor
+   ═══════════════════════════════════════════════════════════ */
+var resetEditor = safe(function() {
+    pdfDoc = null;
+    originalPdfBytes = null;
+    currentPage = 0;
+    totalPages = 0;
+    currentTool = 'select';
+    pageRotation = 0;
+    zoomLevel = 1;
+    disclaimerEnabled = true;
+    loadedFileName = '';
+
+    // Remove canvas event listeners to prevent memory leak
+    teardownCanvasHandlers();
+
+    // Reset UI
+    document.getElementById('pdfCanvas').getContext('2d').clearRect(0, 0, 9999, 9999);
+    document.getElementById('noFileMessage').style.display = 'block';
+    document.getElementById('previewPaper').style.display = 'none';
+    document.getElementById('exportBtn').disabled = true;
+    document.getElementById('refreshBtn').disabled = true;
+    document.getElementById('resetBtn').disabled = true;
+    document.getElementById('cardPageNav').style.display = 'none';
+    document.getElementById('cardTextOptions').style.display = 'none';
+    document.getElementById('cardAnnotationOptions').style.display = 'none';
+
+    // Reset upload zone
+    var uploadZone = document.getElementById('uploadZone');
+    uploadZone.classList.remove('has-file');
+    uploadZone.querySelector('.upload-text').textContent = 'PDF hierher ziehen oder klicken';
+    document.getElementById('fileInfo').style.display = 'none';
+    document.getElementById('fileInput').value = '';
+
+    // Reset tool buttons
+    document.querySelectorAll('.tool-btn').forEach(function(btn) {
+        btn.classList.toggle('active', btn.dataset.tool === 'select');
+        btn.setAttribute('aria-pressed', btn.dataset.tool === 'select' ? 'true' : 'false');
+    });
+
+    var paper = document.getElementById('previewPaper');
+    paper.className = 'preview-paper';
+
+    logDebug('RESET', 'Editor zurückgesetzt');
+    showToast('Editor zurückgesetzt', 'success');
+}, 'resetEditor');
+
+/* ═══════════════════════════════════════════════════════════
+   Debug Toggle
+   ═══════════════════════════════════════════════════════════ */
+var toggleDebug = safe(function() {
+    debugMode = !debugMode;
+    var btn = document.getElementById('debugToggle');
+    var panel = document.getElementById('debugPanel');
+    btn.classList.toggle('active', debugMode);
+    panel.classList.toggle('visible', debugMode);
+    if (debugMode) {
+        logDebug('UI', 'Debug-Modus über Button aktiviert');
+    } else {
+        logDebug('UI', 'Debug-Modus deaktiviert');
+    }
+}, 'toggleDebug');
+
+/* ═══════════════════════════════════════════════════════════
+   Init
+   ═══════════════════════════════════════════════════════════ */
+(function init() {
+    // Load config
+    loadConfig();
+
+    // Check URL debug param
+    var urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('debug') === 'true') {
+        debugMode = true;
+        var debugBtn = document.getElementById('debugToggle');
+        var debugPanel = document.getElementById('debugPanel');
+        if (debugBtn) debugBtn.classList.add('active');
+        if (debugPanel) debugPanel.classList.add('visible');
+        logDebug('INIT', 'Debug-Modus aktiviert über URL ?debug=true');
+    }
+
+    // Set default disclaimer text
+    document.getElementById('disclaimerText').value =
+        (appConfig.disclaimer && appConfig.disclaimer.text) || '🚫 TEST — NICHT VERWENDEN!';
+
+    logDebug('INIT', 'PDF Editor initialisiert — Version ' + (appConfig.app && appConfig.app.version || '?'));
+})();
+</script>
+</body>
+</html>

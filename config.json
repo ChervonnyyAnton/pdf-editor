@@ -1,0 +1,67 @@
+{
+  "_description": "PDF Editor Configuration — Editable on-page. Supports editing existing PDFs with text, annotations, and disclaimer overlay.",
+  "_version": "1.0.0",
+  "app": {
+    "name": "PDF Editor",
+    "version": "1.0.0",
+    "lang": "de-AT"
+  },
+  "disclaimer": {
+    "enabled": true,
+    "text": "🚫 TEST — NICHT VERWENDEN!",
+    "pdf": {
+      "position": "top",
+      "fontSize": "7pt",
+      "color": "#d32f2f",
+      "bgColor": "white",
+      "opacity": 0.9,
+      "padding": "2mm",
+      "width": "100%"
+    }
+  },
+  "editor": {
+    "text": {
+      "enabled": true,
+      "defaultFont": "helvetica",
+      "defaultSize": "10pt",
+      "defaultColor": "#000000",
+      "fonts": ["helvetica", "times", "courier"],
+      "sizes": ["8pt", "9pt", "10pt", "11pt", "12pt", "14pt", "16pt", "18pt", "20pt"]
+    },
+    "annotations": {
+      "highlight": {
+        "enabled": true,
+        "defaultColor": "#ffff00",
+        "opacity": 0.4
+      },
+      "underline": {
+        "enabled": true,
+        "defaultColor": "#0000ff"
+      },
+      "comment": {
+        "enabled": true,
+        "defaultIcon": "Note"
+      },
+      "shape": {
+        "enabled": true,
+        "types": ["rect", "circle", "arrow"],
+        "defaultColor": "#000000"
+      }
+    },
+    "page": {
+      "navigation": true,
+      "zoom": true,
+      "rotation": true,
+      "defaultZoom": "fit-width"
+    }
+  },
+  "export": {
+    "pdfLib": {
+      "version": "1.17.1",
+      "cdn": "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"
+    },
+    "format": "pdf",
+    "quality": "original",
+    "includeFormFields": true
+  }
+}

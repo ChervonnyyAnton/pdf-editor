@@ -1,0 +1,158 @@
+# PDF Editor — Client-seitiger PDF-Bearbeiter
+
+> **Typ:** Single-Page Application (SPA)  
+> **Technologie:** Vanilla JS + pdf-lib (CDN)  
+> **Deployment:** Standalone HTML — open `index.html` directly in browser
+> **GitHub Pages:** https://chervonnyyanton.github.io/pdf-editor/
+> **Architecture:** Config-driven, generisch, client-seitig
+
+---
+
+## 🎯 Zweck
+
+Bearbeitung bestehender PDF-Dokumente. Text hinzufügen, Anmerkungen einfügen, Disclaimer overlay — alles client-seitig ohne Server.
+
+## 📐 Architektur
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                         PDF Editor                               │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                  │
+│  ┌─────────────────┐    ┌─────────────────────┐                │
+│  │     Sidebar     │    │      Preview         │                │
+│  │                 │    │                     │                │
+│  │ • File Upload   │    │   PDF Viewer        │                │
+│  │ • Edit Tools    │    │                     │                │
+│  │ • Text Editor   │    │   ┌───────────────┐ │                │
+│  │ • Annotations   │    │   │               │ │                │
+│  │ • Disclaimer    │    │   │   PDF Content │ │                │
+│  │ • Actions       │    │   │   + Overlay   │ │                │
+│  │                 │    │   │               │ │                │
+│  │ • Config Editor │    │   └───────────────┘ │                │
+│  └─────────────────┘    └─────────────────────┘                │
+│                                                                  │
+│  ┌───────────────────────────────────────────────────────────┐  │
+│  │                    PDF Library (pdf-lib CDN)                │  │
+│  └───────────────────────────────────────────────────────────┘  │
+│                                                                  │
+│  ┌───────────────────────────────────────────────────────────┐  │
+│  │  Config: Embedded JSON (editable on-page)                   │  │
+│  │  Schema: Editor options, annotations, export settings       │  │
+│  └───────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+## 🔧 Technologien
+
+| Komponente | Technologie | Quelle |
+|------------|-------------|--------|
+| PDF-Manipulation | pdf-lib 1.17.1 | CDN: `cdnjs.cloudflare.com` |
+| Preview | Canvas + pdf-lib | Browser |
+| UI | Vanilla JS | Embedded |
+| Styling | CSS (single-file) | Embedded |
+| Konfiguration | JSON | Embedded + localStorage |
+| Download | Blob URL | Browser |
+
+## 📁 Datei-Struktur
+
+```
+apps/pdf-editor/
+├── index.html              # Hauptanwendung (selbständig)
+├── config.json             # Beispiel-Konfiguration
+├── config-schema.json      # JSON Schema für Validierung
+├── README.md               # Dokumentation
+├── HOWTO.md                # Anleitung
+├── R&R-CYCLE-RULES.md      # R&R Regeln
+└── .gitignore              # Ignoriert lokale Config
+```
+
+## ✏️ Editier-Funktionen
+
+### Text bearbeiten
+- **Text hinzufügen** — Neue Textblöcke an beliebiger Position
+- **Text formatieren** — Schriftart, Größe, Farbe konfigurierbar
+- **Text verschieben** — Drag & Drop auf der Vorschau
+
+### Anmerkungen
+- **Highlight** — Text passage hervorheben (Farbe wählbar)
+- **Underline** — Unterstreichen
+- **Kommentar** — Notiz als Annotation
+- **Formen** — Rechteck, Kreis, Pfeil
+
+### Disclaimer
+- **Overlay** — Text über das gesamte PDF legen
+- **Checkbox** — Aktivieren/Deaktivieren
+- **Position** — Oben oder unten
+
+## 🔄 Arbeitsablauf
+
+1. **PDF hochladen** — Drag & Drop oder Datei auswählen
+2. **PDF anzeigen** — Seiten werden gerendert
+3. **Bearbeiten** — Text hinzufügen, Anmerkungen einfügen
+4. **Disclaimer aktivieren** — Checkbox
+5. **Vorschau prüfen** — Alle Änderungen sichtbar
+6. **PDF speichern** — Editiertes PDF herunterladen
+
+## 📊 Config-Driven Architecture
+
+### Config-Struktur
+
+```json
+{
+  "app": { "name": "PDF Editor", "version": "1.0.0", "lang": "de-AT" },
+  "disclaimer": {
+    "enabled": true,
+    "text": "🚫 TEST — NICHT VERWENDEN!",
+    "pdf": { "position": "top", "fontSize": "7pt", "color": "#d32f2f" }
+  },
+  "editor": {
+    "text": {
+      "enabled": true,
+      "defaultFont": "helvetica",
+      "defaultSize": "10pt",
+      "fonts": ["helvetica", "times", "courier"],
+      "sizes": ["8pt", "10pt", "12pt", "14pt", "16pt"]
+    },
+    "annotations": {
+      "highlight": { "enabled": true, "defaultColor": "#ffff00" },
+      "underline": { "enabled": true },
+      "comment": { "enabled": true }
+    },
+    "page": {
+      "navigation": true,
+      "zoom": true,
+      "rotation": true
+    }
+  },
+  "export": {
+    "pdfLib": { "version": "1.17.1", "cdn": "https://..." },
+    "includeFormFields": true
+  }
+}
+```
+
+## 🚀 Deployment
+
+Standalone HTML — einfach `index.html` im Browser öffnen.
+
+> Beide Apps sind in separate Repositories migriert und werden nicht mehr über Docusaurus bereitgestellt.
+
+## 🔐 Sicherheit
+
+- Kein Server — alles client-seitig
+- Keine externen APIs
+- pdf-lib von vertrauenswürdiger CDN
+- PDF-Daten werden nicht hochgeladen (bleiben im Browser)
+- Config kann vom Benutzer editiert werden (auf der Seite)
+
+## ⚠️ Limitierungen
+
+pdf-lib kann **neuen Text hinzufügen** und **Anmerkungen einfügen**, aber:
+- **Vorhandenen Text kann nicht editiert werden** — pdf-lib behandelt PDF-Text als schreibgeschützt
+- **Vorhandene Elemente können nicht gelöscht werden** — Überzeichnung mit weißen Formen möglich
+- **Formulare können befüllt werden** — Wenn Formularfelder vorhanden
+
+---
+
+*Ready to edit PDFs. Config-driven. Client-side. Zero server.*

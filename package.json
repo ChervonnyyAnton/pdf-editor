@@ -1,0 +1,20 @@
+{
+  "name": "pdf-editor",
+  "version": "1.0.0",
+  "description": "Config-driven PDF editor — annotate and edit PDFs",
+  "main": "index.js",
+  "scripts": {
+    "lint": "node lint.js",
+    "perf": "bash run-perf.sh"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "axe-core": "^4.14.1",
+    "axe-playwright": "^2.2.2"
+  }
+}
