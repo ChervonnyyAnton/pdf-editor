@@ -37,6 +37,7 @@
     "the 50 MiB file limit includes its boundary and invalid replacements preserve edited data",
     "reset and disposal failures leave an empty editor and permit a new session",
     "replacement wins while the previous file is still parsing",
+    "a late parse failure cannot affect the replacement PDF",
     "a replacement selected during worker download opens exactly once",
     "a superseded first-page read cannot install its old session"
   ],

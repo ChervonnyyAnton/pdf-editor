@@ -134,33 +134,41 @@ test('stale controls cannot navigate, write text or download outside their valid
   expect((await download(page)).equals(file.buffer)).toBe(true);
 });
 
-test('replacement wins while the previous file is still parsing', async ({ page }) => {
-  await start(page);
-  const first = await pdf('first.pdf');
-  const latest = await pdf('latest.pdf');
-  await page.evaluate(() => {
-    const lib = (window as any).PDFLib.PDFDocument;
-    const load = lib.load;
-    let hold = true;
-    lib.load = async function(...args) {
-      const doc = await load.apply(this, args);
-      if (hold) {
-        hold = false;
-        document.body.dataset.parseHeld = 'yes';
-        await new Promise<void>(resolve => window.addEventListener('release-parse', () => resolve(), { once: true }));
-        delete document.body.dataset.parseHeld;
-      }
-      return doc;
-    };
+for (const fail of [false, true]) {
+  const title = fail
+    ? 'a late parse failure cannot affect the replacement PDF'
+    : 'replacement wins while the previous file is still parsing';
+  test(title, async ({ page }) => {
+    await start(page);
+    const first = await pdf('first.pdf');
+    const latest = await pdf('latest.pdf');
+    await page.evaluate(fail => {
+      const lib = (window as any).PDFLib.PDFDocument;
+      const load = lib.load;
+      let hold = true;
+      lib.load = async function(...args) {
+        const doc = await load.apply(this, args);
+        if (hold) {
+          hold = false;
+          document.body.dataset.parseHeld = 'yes';
+          await new Promise<void>(resolve => window.addEventListener('release-parse', () => resolve(), { once: true }));
+          delete document.body.dataset.parseHeld;
+          if (fail) throw new Error('Late parse failure');
+        }
+        return doc;
+      };
+    }, fail);
+    await page.locator('#fileInput').setInputFiles(first);
+    await expect(page.locator('body')).toHaveAttribute('data-parse-held', 'yes');
+    await ready(page, latest);
+    await page.evaluate(() => window.dispatchEvent(new Event('release-parse')));
+    await expect(page.locator('body')).not.toHaveAttribute('data-parse-held', 'yes');
+    expect((await download(page)).equals(latest.buffer)).toBe(true);
+    await expect(page.locator('#fileName')).toHaveText(latest.name);
+    await expect(page.locator('.toast.error')).toHaveCount(0);
+    await expect(page.locator('#debugPanel')).not.toContainText('Late parse failure');
   });
-  await page.locator('#fileInput').setInputFiles(first);
-  await expect(page.locator('body')).toHaveAttribute('data-parse-held', 'yes');
-  await ready(page, latest);
-  await page.evaluate(() => window.dispatchEvent(new Event('release-parse')));
-  await expect(page.locator('body')).not.toHaveAttribute('data-parse-held', 'yes');
-  expect((await download(page)).equals(latest.buffer)).toBe(true);
-  await expect(page.locator('#fileName')).toHaveText(latest.name);
-});
+}
 
 test('a replacement selected during worker download opens exactly once', async ({ page }) => {
   await start(page);
