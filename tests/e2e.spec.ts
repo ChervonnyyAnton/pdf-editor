@@ -1,4 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { readFile } from 'node:fs/promises';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 
 async function createMinimalPdf(): Promise<Buffer> {
@@ -432,14 +434,16 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   // 10. EXPORT TESTS
   // ═══════════════════════════════════════════════════════════
 
-  test('10.1 — export button shows toast', async ({ page }) => {
-    const pdfBuffer = await createMinimalPdf();
-    await uploadPdf(page, pdfBuffer);
-    await clearToasts(page);
-    await page.locator('#exportBtn').click();
-    await page.waitForTimeout(500);
-    const toast = page.locator('#toast-container .toast').first();
-    await expect(toast).toBeVisible({ timeout: 10000 });
+  test('10.1 — export downloads a readable PDF and shows success', async ({ page }) => {
+    await uploadPdf(page, await createMinimalPdf());
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'PDF herunterladen' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('editiert_test.pdf');
+    const document = await PDFDocument.load(await readFile((await download.path())!));
+    expect(document.getPageCount()).toBe(1);
+    await expect(page.locator('.toast.success').last()).toContainText('PDF erfolgreich heruntergeladen');
   });
 
   // ═══════════════════════════════════════════════════════════
@@ -499,45 +503,25 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   // ═══════════════════════════════════════════════════════════
 
   test('13.1 — selecting text tool without PDF shows warning', async ({ page }) => {
-    await clearToasts(page);
-    await page.locator('.tool-btn[data-tool="text"]').click();
-    await page.waitForTimeout(300);
-    const toast = page.locator('#toast-container .toast').first();
-    await expect(toast).toBeVisible({ timeout: 5000 });
+    await page.locator('[data-tool="text"]').click();
+    await expect(page.locator('.toast.warning')).toContainText('Bitte zuerst eine PDF laden');
+    await expect(page.locator('#cardTextOptions')).toBeHidden();
   });
 
   test('13.2 — selecting highlight tool without PDF shows warning', async ({ page }) => {
-    await clearToasts(page);
-    await page.locator('.tool-btn[data-tool="highlight"]').click();
-    await page.waitForTimeout(300);
-    const toast = page.locator('#toast-container .toast').first();
-    await expect(toast).toBeVisible({ timeout: 5000 });
+    await page.locator('[data-tool="highlight"]').click();
+    await expect(page.locator('.toast.warning')).toContainText('Bitte zuerst eine PDF laden');
+    await expect(page.locator('#cardAnnotationOptions')).toBeHidden();
   });
 
   // ═══════════════════════════════════════════════════════════
   // 14. ACCESSIBILITY TESTS
   // ═══════════════════════════════════════════════════════════
 
-  test('14.1 — passes WCAG 2.2 AA accessibility checks', async ({ page }) => {
-    const { AxeBuilder } = await import('@axe-core/playwright');
-    const results = await new (AxeBuilder as any)({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
-    const violations = results.violations;
-    if (violations.length > 0) {
-      console.log('Accessibility violations found:');
-      violations.forEach((v: any) => {
-        console.log(`- [${v.impact}] ${v.id}: ${v.description}`);
-        console.log(`  Elements: ${v.nodes ? v.nodes.length : 0}`);
-        console.log(`  Help: ${v.helpUrl}`);
-      });
-    }
-    const criticalViolations = violations.filter((v: any) => v.impact === 'critical');
-    expect(criticalViolations.length).toBe(0);
-    expect(violations.length).toBeLessThanOrEqual(3);
-
-    await page.screenshot({
-      path: 'test-results/pdf-editor/14-a11y-report.png',
-      fullPage: false,
-    });
+  test('14.1 — the initial editor meets the tested WCAG A and AA rules', async ({ page }) => {
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(violations.map(v => [v.id, v.nodes.map(node => node.target)])).toEqual([]);
   });
 
   test('14.2 — keyboard navigation works', async ({ page }) => {
@@ -562,19 +546,15 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   // 15. ERROR HANDLING TESTS
   // ═══════════════════════════════════════════════════════════
 
-  test('15.1 — no console errors on load', async ({ page }) => {
+  test('15.1 — page initialization does not report JavaScript errors', async ({ page }) => {
     const errors: string[] = [];
-    page.on('console', msg => {
-      if (msg.type() === 'error') errors.push(msg.text());
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error') errors.push(message.text());
     });
     await page.reload();
-    await page.waitForLoadState('domcontentloaded');
-    const appErrors = errors.filter(e =>
-      !e.includes('ERR_INTERNET_DISCONNECTED') &&
-      !e.includes('net::ERR_') &&
-      !e.includes('CDN')
-    );
-    expect(appErrors).toHaveLength(0);
+    await expect(page.locator('#textFont option')).toHaveCount(3);
+    expect(errors).toEqual([]);
   });
 
   // ═══════════════════════════════════════════════════════════
@@ -736,16 +716,18 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await expect(page.locator('.toast.error')).toHaveCount(0);
   });
 
-  test('19.4 — rapid sequential uploads do not cause state corruption', async ({ page }) => {
-    await clearToasts(page);
-    const pdfBuffer = await createMinimalPdf();
-
-    await uploadPdf(page, pdfBuffer, 'test.pdf');
-
-    // Verify app is still responsive (no crash, DOM intact)
-    await expect(page.locator('#uploadZone')).toBeVisible();
-    await expect(page.locator('#uploadZone')).toHaveClass(/has-file/);
-    await expect(page.locator('#exportBtn')).toBeEnabled();
-    await expect(page.locator('#resetBtn')).toBeEnabled();
+  test('19.4 — rapid uploads leave the newest PDF open', async ({ page }) => {
+    const input = page.locator('#fileInput');
+    const first = { name: 'first.pdf', mimeType: 'application/pdf', buffer: await createMinimalPdf() };
+    const second = await PDFDocument.create();
+    second.addPage();
+    second.addPage();
+    await input.setInputFiles(first);
+    await input.setInputFiles({
+      ...first, name: 'second.pdf', buffer: Buffer.from(await second.save())
+    });
+    await expect(page.locator('#fileName')).toHaveText('second.pdf');
+    await expect(page.locator('#pageInfo')).toHaveText('Seite 1 / 2');
+    await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
   });
 });
