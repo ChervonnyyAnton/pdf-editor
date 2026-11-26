@@ -1,50 +1,11 @@
 import { test, expect, Page } from '@playwright/test';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import fs from 'fs';
-import os from 'os';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const BASE_URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
-
-// Helper to create a minimal valid PDF for upload testing
-function createMinimalPdf(): Buffer {
-  return Buffer.from(
-    '%PDF-1.4\n' +
-    '1 0 obj\n' +
-    '<< /Type /Catalog /Pages 2 0 R >>\n' +
-    'endobj\n' +
-    '2 0 obj\n' +
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>\n' +
-    'endobj\n' +
-    '3 0 obj\n' +
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] ' +
-    '/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\n' +
-    'endobj\n' +
-    '4 0 obj\n' +
-    '<< /Length 44 >>\n' +
-    'stream\n' +
-    'BT /F1 12 Tf 100 700 Td (Test) Tj ET\n' +
-    'endstream\n' +
-    'endobj\n' +
-    '5 0 obj\n' +
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\n' +
-    'endobj\n' +
-    'xref\n' +
-    '0 6\n' +
-    '0000000000 65535 f \n' +
-    '0000000009 00000 n \n' +
-    '0000000058 00000 n \n' +
-    '0000000115 00000 n \n' +
-    '0000000266 00000 n \n' +
-    '0000000360 00000 n \n' +
-    'trailer\n' +
-    '<< /Size 6 /Root 1 0 R >>\n' +
-    'startxref\n' +
-    '441\n' +
-    '%%EOF'
-  );
+async function createMinimalPdf(): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  doc.addPage([612, 792]).drawText('Test', { x: 100, y: 700, font });
+  return Buffer.from(await doc.save());
 }
 
 // Clear stale toasts from previous tests
@@ -55,49 +16,17 @@ async function clearToasts(page: Page) {
   });
 }
 
-/**
- * Uploads a PDF file to the PDF Editor by calling processFile() directly
- * via page.evaluate(). This bypasses the file:// protocol limitation where
- * setInputFiles sets files on the input element but does NOT fire the
- * onchange handler.
- * 
- * Root cause: Playwright's setInputFiles on file:// protocol sets files
- * on the HTMLInputElement.files property but does not dispatch a
- * 'change' event. The SPA only processes files via the onchange handler.
- * 
- * Solution: Pass the buffer as base64 string, reconstruct it as ArrayBuffer
- * in the browser context, create a Blob + File, and call processFile(file).
- */
-async function uploadPdf(page: Page, pdfBuffer: Buffer, fileName: string = 'test.pdf'): Promise<void> {
-  const base64 = pdfBuffer.toString('base64');
-  
-  await page.evaluate(({ base64, name }) => {
-    // Reconstruct ArrayBuffer from base64 in the browser context
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    const arrayBuffer = bytes.buffer as ArrayBuffer;
-    
-    // Create Blob and File
-    const blob = new Blob([arrayBuffer], { type: 'application/pdf' });
-    const file = new File([blob], name, { type: 'application/pdf' });
-    
-    // Call processFile directly (it's attached to window via safe())
-    if ((window as any).processFile) {
-      (window as any).processFile(file);
-    }
-  }, { base64, name: fileName });
-  
-  await page.waitForTimeout(2000);
+async function uploadPdf(page: Page, buffer: Buffer, name = 'test.pdf'): Promise<void> {
+  await page.locator('#fileInput').setInputFiles({ name, mimeType: 'application/pdf', buffer });
+  if (buffer.includes(Buffer.from('startxref'))) {
+    await expect(page.locator('#fileName')).toHaveText(name);
+  }
 }
 
 test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(BASE_URL);
+    await page.goto('./');
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000);
   });
 
   // ═══════════════════════════════════════════════════════════
@@ -138,9 +67,8 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   // ═══════════════════════════════════════════════════════════
 
   test('2.1 — debug mode via URL param', async ({ page }) => {
-    await page.goto(BASE_URL + '?debug=true');
+    await page.goto('./?debug=true');
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000);
     await expect(page.locator('#debugToggle')).toHaveClass(/active/);
     await expect(page.locator('#debugPanel')).toHaveClass(/visible/);
   });
@@ -182,14 +110,14 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
 
   test('3.5 — uploading a valid PDF updates upload zone', async ({ page }) => {
     await clearToasts(page);
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer, 'test.pdf');
     await expect(page.locator('.upload-text')).toContainText('PDF geladen:');
   });
 
   test('3.6 — file info displays after upload', async ({ page }) => {
     await clearToasts(page);
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer, 'document.pdf');
     await expect(page.locator('#fileInfo')).toBeVisible();
     await expect(page.locator('#fileName')).toContainText('document.pdf');
@@ -197,18 +125,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
 
   test('3.7 — uploading non-PDF file shows error toast', async ({ page }) => {
     await clearToasts(page);
-    const txtBuffer = Buffer.from('This is not a PDF');
-    const txtB64 = txtBuffer.toString('base64');
-    
-    await page.evaluate(({ b64, name }) => {
-      const binary = atob(b64);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'text/plain' });
-      const file = new File([blob], name, { type: 'text/plain' });
-      if ((window as any).processFile) (window as any).processFile(file);
-    }, { b64: txtB64, name: 'document.txt' });
-    await page.waitForTimeout(500);
+    await uploadPdf(page, Buffer.from('This is not a PDF'), 'document.txt');
     const errorToast = page.locator('#toast-container .toast.error').first();
     await expect(errorToast).toBeVisible({ timeout: 5000 });
     await expect(errorToast).toContainText('Nur PDF-Dateien');
@@ -220,7 +137,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await uploadPdf(page, invalidBuffer, 'invalid.pdf');
     const errorToast = page.locator('#toast-container .toast.error').first();
     await expect(errorToast).toBeVisible({ timeout: 5000 });
-    await expect(errorToast).toContainText('Fehler');
+    await expect(errorToast).toContainText('PDF konnte nicht geladen werden');
   });
 
   // ═══════════════════════════════════════════════════════════
@@ -228,7 +145,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   // ═══════════════════════════════════════════════════════════
 
   test('4.1 — all 5 tool buttons are visible', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     const tools = page.locator('.tool-toolbar button');
     await expect(tools).toHaveCount(5);
@@ -240,7 +157,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('4.2 — select tool is active by default', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     const selectBtn = page.locator('.tool-btn[data-tool="select"]');
     await expect(selectBtn).toHaveClass(/active/);
@@ -248,7 +165,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('4.3 — switching to text tool', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
@@ -257,7 +174,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('4.4 — text tool shows text options card', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
@@ -265,7 +182,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('4.5 — text tool hides text options card', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
@@ -276,7 +193,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('4.6 — switching to highlight tool shows annotation options', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="highlight"]').click();
     await page.waitForTimeout(300);
@@ -285,7 +202,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('4.7 — shape tool shows shape type selector', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="shape"]').click();
     await page.waitForTimeout(300);
@@ -293,12 +210,12 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     const shapeOptions = page.locator('#shapeType option');
     await expect(shapeOptions).toHaveCount(3);
     await expect(shapeOptions.nth(0)).toHaveText('Rechteck');
-    await expect(shapeOptions.nth(1)).toHaveText('Kreis');
+    await expect(shapeOptions.nth(1)).toHaveText('Ellipse');
     await expect(shapeOptions.nth(2)).toHaveText('Pfeil');
   });
 
   test('4.8 — select tool hides annotation options', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="highlight"]').click();
     await page.waitForTimeout(300);
@@ -313,7 +230,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   // ═══════════════════════════════════════════════════════════
 
   test('5.1 — text options: font selector has correct fonts', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
@@ -325,7 +242,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('5.2 — text options: size selector has correct sizes', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
@@ -337,7 +254,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('5.3 — text options: color picker is present', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
@@ -348,7 +265,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('5.4 — text options: text input placeholder', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
@@ -358,7 +275,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('5.5 — text options: apply text button exists', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
@@ -367,7 +284,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('5.6 — applying text without text input shows warning', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await clearToasts(page);
     await page.locator('.tool-btn[data-tool="text"]').click();
@@ -383,7 +300,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   // ═══════════════════════════════════════════════════════════
 
   test('6.1 — annotation color picker is present', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="highlight"]').click();
     await page.waitForTimeout(300);
@@ -393,7 +310,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('6.2 — shape type selector is only visible for shape tool', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     // Highlight tool — shape selector hidden
     await page.locator('.tool-btn[data-tool="highlight"]').click();
@@ -418,19 +335,19 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('7.2 — page nav card is visible after upload', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await expect(page.locator('#cardPageNav')).toBeVisible();
   });
 
   test('7.3 — page info displays after upload', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await expect(page.locator('#pageInfo')).toContainText('Seite 1 / 1');
   });
 
   test('7.4 — zoom select has correct options', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     const zoomOptions = page.locator('#zoomSelect option');
     await expect(zoomOptions).toHaveCount(7);
@@ -439,10 +356,10 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await expect(zoomOptions.last()).toHaveAttribute('value', 'fit-width');
   });
 
-  test('7.5 — 100% zoom is selected by default', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+  test('7.5 — fit to width is selected by default', async ({ page }) => {
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
-    await expect(page.locator('#zoomSelect')).toHaveValue('1');
+    await expect(page.locator('#zoomSelect')).toHaveValue('fit-width');
   });
 
   // ═══════════════════════════════════════════════════════════
@@ -479,10 +396,6 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   test('8.6 — changing disclaimer text updates label', async ({ page }) => {
     const disclaimerText = page.locator('#disclaimerText');
     await disclaimerText.fill('Custom Disclaimer Text');
-    await page.evaluate(() => {
-      if ((window as any).updateDisclaimerText) (window as any).updateDisclaimerText();
-    });
-    await page.waitForTimeout(300);
     const label = page.locator('#disclaimerLabel');
     await expect(label).toContainText('Custom Disclaimer Text');
   });
@@ -496,7 +409,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('9.2 — export button is enabled after upload', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await expect(page.locator('#exportBtn')).toBeEnabled();
   });
@@ -510,7 +423,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('9.5 — reset button is enabled after upload', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await expect(page.locator('#resetBtn')).toBeEnabled();
   });
@@ -520,7 +433,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   // ═══════════════════════════════════════════════════════════
 
   test('10.1 — export button shows toast', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await clearToasts(page);
     await page.locator('#exportBtn').click();
@@ -534,7 +447,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   // ═══════════════════════════════════════════════════════════
 
   test('11.1 — reset restores initial state', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
@@ -656,7 +569,6 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     });
     await page.reload();
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(2000);
     const appErrors = errors.filter(e =>
       !e.includes('ERR_INTERNET_DISCONNECTED') &&
       !e.includes('net::ERR_') &&
@@ -695,7 +607,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('16.4 — text options screenshot', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
@@ -706,7 +618,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('16.5 — annotation options screenshot', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="highlight"]').click();
     await page.waitForTimeout(300);
@@ -746,7 +658,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('18.2 — rapid tool switching', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     for (let i = 0; i < 5; i++) {
       await page.locator('.tool-btn[data-tool="text"]').click();
@@ -762,7 +674,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('18.3 — zoom level changes', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('#zoomSelect').selectOption('0.5');
     await page.waitForTimeout(300);
@@ -781,7 +693,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('18.5 — text color changes', async ({ page }) => {
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
@@ -796,18 +708,8 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
 
   test('19.1 — empty PDF file (0 bytes) shows error toast', async ({ page }) => {
     await clearToasts(page);
-    // Create an empty file and write to temp, then upload via Playwright's setInputFiles
-    const tmpPath = fs.mkdtempSync(os.tmpdir() + '/pe-empty-') + '/empty.pdf';
-    fs.writeFileSync(tmpPath, Buffer.alloc(0));
-    const input = page.locator('input[type="file"]');
-    await input.setInputFiles(tmpPath);
-    fs.unlinkSync(tmpPath);
-    await page.waitForTimeout(500);
-    // Error toast should appear (text may vary — app may show generic error)
-    const toast = page.locator('.toast');
-    await expect(toast).toBeVisible();
-    // Just verify a toast appeared; don't assert specific text since app error messages may vary
-    await expect(toast).toHaveCount(1);
+    await uploadPdf(page, Buffer.alloc(0), 'empty.pdf');
+    await expect(page.locator('.toast.error')).toContainText('Die Datei ist leer');
   });
 
   test('19.2 — truncated/corrupted PDF shows error toast', async ({ page }) => {
@@ -820,40 +722,24 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
       'endstream\n' +  // dangling stream marker
       '%%EOF\n'
     );
-    const tmpPath = fs.mkdtempSync(os.tmpdir() + '/pe-corrupt-') + '/corrupt.pdf';
-    fs.writeFileSync(tmpPath, truncatedPdf);
-    const input = page.locator('input[type="file"]');
-    await input.setInputFiles(tmpPath);
-    fs.unlinkSync(tmpPath);
-    await page.waitForTimeout(500);
-    const toast = page.locator('.toast');
-    await expect(toast).toBeVisible();
-    await expect(toast).toHaveCount(1);
+    await uploadPdf(page, truncatedPdf, 'corrupt.pdf');
+    await expect(page.locator('.toast.error')).toContainText('PDF konnte nicht geladen werden');
   });
 
   test('19.3 — very large file name handled gracefully', async ({ page }) => {
     await clearToasts(page);
     // Create a valid PDF with a long file name (safe length that exceeds normal but stays under fs limits)
     const longName = 'a'.repeat(150) + '.pdf';
-    const pdfBuffer = createMinimalPdf();
-    const tmpPath = fs.mkdtempSync(os.tmpdir() + '/pe-long-') + '/' + longName;
-    fs.writeFileSync(tmpPath, pdfBuffer);
-    const input = page.locator('input[type="file"]');
-    await input.setInputFiles(tmpPath);
-    fs.unlinkSync(tmpPath);
-    await page.waitForTimeout(300);
-    // App may reject the long filename silently — verify no crash (no error toast, DOM intact)
-    const uploadZone = page.locator('#uploadZone');
-    await expect(uploadZone).toBeVisible();
-    const consoleErrors = page.locator('.toast');
-    await expect(consoleErrors).toHaveCount(0);
+    const pdfBuffer = await createMinimalPdf();
+    await uploadPdf(page, pdfBuffer, longName);
+    await expect(page.locator('#fileName')).toHaveText(longName);
+    await expect(page.locator('.toast.error')).toHaveCount(0);
   });
 
   test('19.4 — rapid sequential uploads do not cause state corruption', async ({ page }) => {
     await clearToasts(page);
-    const pdfBuffer = createMinimalPdf();
+    const pdfBuffer = await createMinimalPdf();
 
-    // Use processFile directly (setInputFiles doesn't fire onchange on file://)
     await uploadPdf(page, pdfBuffer, 'test.pdf');
 
     // Verify app is still responsive (no crash, DOM intact)

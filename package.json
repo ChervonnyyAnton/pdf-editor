@@ -1,11 +1,14 @@
 {
   "name": "pdf-editor",
   "version": "1.0.0",
-  "description": "Config-driven PDF editor — annotate and edit PDFs",
+  "description": "Config-driven PDF editor \u2014 annotate and edit PDFs",
   "main": "index.js",
   "scripts": {
     "lint": "node lint.js",
-    "perf": "bash run-perf.sh"
+    "perf": "bash run-perf.sh",
+    "build": "node build.mjs",
+    "test": "playwright test --reporter=line",
+    "serve": "npm run build && python3 -m http.server 4174 --bind 127.0.0.1 --directory .pages"
   },
   "keywords": [],
   "author": "",
@@ -16,5 +19,11 @@
     "@playwright/test": "^1.65.1",
     "axe-core": "^4.14.1",
     "axe-playwright": "^2.2.2"
+  },
+  "dependencies": {
+    "@pdf-lib/fontkit": "1.1.1",
+    "dejavu-fonts-ttf": "2.37.3",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438"
   }
 }

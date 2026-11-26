@@ -6,7 +6,7 @@
 
 ## 🚀 Schnellstart
 
-1. **Öffne die App** — `index.html` im Browser laden
+1. **Öffne die App** — [GitHub Pages](https://chervonnyyanton.github.io/pdf-editor/) oder lokal mit `npm run serve`
 2. **PDF hochladen** — Drag & Drop oder Datei auswählen
 3. **Bearbeiten** — Text hinzufügen, Anmerkungen einfügen
 4. **Disclaimer aktivieren** — Checkbox (empfohlen für Tests)
@@ -75,7 +75,6 @@ Die Konfiguration ist auf der Seite eingebettet und kann direkt editiert werden:
 |------|-------------|----------|
 | Highlight | Text passage hervorheben | Gelb (#ffff00) |
 | Underline | Unterstreichen | Blau (#0000ff) |
-| Kommentar | Notiz als Annotation | "Note" Icon |
 | Rechteck | Rechteck zeichnen | Schwarz |
 | Kreis | Kreis zeichnen | Schwarz |
 | Pfeil | Pfeil zeichnen | Schwarz |
@@ -165,7 +164,7 @@ Fehler führen **niemals** zum Crash der App.
 
 ### Was der Editor KANN:
 - ✅ Neue Textblöcke hinzufügen
-- ✅ Anmerkungen einfügen (Highlight, Underline, Kommentar)
+- ✅ Anmerkungen einfügen (Highlight, Underline, Formen)
 - ✅ Disclaimer overlay
 - ✅ Seiten drehen
 - ✅ Mehrere PDFs zusammenführen (in Entwicklung)

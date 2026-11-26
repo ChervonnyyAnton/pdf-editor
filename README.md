@@ -1,8 +1,8 @@
 # PDF Editor — Client-seitiger PDF-Bearbeiter
 
 > **Typ:** Single-Page Application (SPA)  
-> **Technologie:** Vanilla JS + pdf-lib (CDN)  
-> **Deployment:** Standalone HTML — open `index.html` directly in browser
+> **Technologie:** Vanilla JS + PDF.js + pdf-lib
+> **Deployment:** Statische Website über GitHub Actions
 > **GitHub Pages:** https://chervonnyyanton.github.io/pdf-editor/
 > **Architecture:** Config-driven, generisch, client-seitig
 
@@ -33,7 +33,7 @@ Bearbeitung bestehender PDF-Dokumente. Text hinzufügen, Anmerkungen einfügen, 
 │  └─────────────────┘    └─────────────────────┘                │
 │                                                                  │
 │  ┌───────────────────────────────────────────────────────────┐  │
-│  │                    PDF Library (pdf-lib CDN)                │  │
+│  │                    PDF Library (pdf-lib + PDF.js)                │  │
 │  └───────────────────────────────────────────────────────────┘  │
 │                                                                  │
 │  ┌───────────────────────────────────────────────────────────┐  │
@@ -47,8 +47,8 @@ Bearbeitung bestehender PDF-Dokumente. Text hinzufügen, Anmerkungen einfügen, 
 
 | Komponente | Technologie | Quelle |
 |------------|-------------|--------|
-| PDF-Manipulation | pdf-lib 1.17.1 | CDN: `cdnjs.cloudflare.com` |
-| Preview | Canvas + pdf-lib | Browser |
+| PDF-Manipulation | pdf-lib | Lokale Build-Dateien |
+| Preview | Canvas + PDF.js | Browser |
 | UI | Vanilla JS | Embedded |
 | Styling | CSS (single-file) | Embedded |
 | Konfiguration | JSON | Embedded + localStorage |
@@ -58,7 +58,7 @@ Bearbeitung bestehender PDF-Dokumente. Text hinzufügen, Anmerkungen einfügen, 
 
 ```
 apps/pdf-editor/
-├── index.html              # Hauptanwendung (selbständig)
+├── index.html              # Benutzeroberfläche
 ├── config.json             # Beispiel-Konfiguration
 ├── config-schema.json      # JSON Schema für Validierung
 ├── README.md               # Dokumentation
@@ -72,13 +72,12 @@ apps/pdf-editor/
 ### Text bearbeiten
 - **Text hinzufügen** — Neue Textblöcke an beliebiger Position
 - **Text formatieren** — Schriftart, Größe, Farbe konfigurierbar
-- **Text verschieben** — Drag & Drop auf der Vorschau
+- **Text platzieren** — Position in der Vorschau wählen und Text anwenden
 
 ### Anmerkungen
 - **Highlight** — Text passage hervorheben (Farbe wählbar)
 - **Underline** — Unterstreichen
-- **Kommentar** — Notiz als Annotation
-- **Formen** — Rechteck, Kreis, Pfeil
+- **Formen** — Rechteck, Ellipse, Pfeil
 
 ### Disclaimer
 - **Overlay** — Text über das gesamte PDF legen
@@ -134,15 +133,26 @@ apps/pdf-editor/
 
 ## 🚀 Deployment
 
-Standalone HTML — einfach `index.html` im Browser öffnen.
+Lokal sind Node.js 24 und Python 3 erforderlich.
 
-> Beide Apps sind in separate Repositories migriert und werden nicht mehr über Docusaurus bereitgestellt.
+```sh
+npm ci --omit=optional
+npm run serve
+```
+
+Die App läuft unter [http://127.0.0.1:4174/pdf-editor/](http://127.0.0.1:4174/pdf-editor/).
+`npm run build` erzeugt die statische Website in `.pages/pdf-editor/`. In GitHub unter **Settings → Pages → Source** wird **GitHub Actions** als Quelle verwendet. Der Workflow testet die gebaute Website unter dem Projektpfad, veröffentlicht sie nach einem erfolgreichen Lauf auf `main` und prüft den PDF-Download auf der Pages-URL.
+
+```sh
+npx playwright install chromium
+npm test
+```
 
 ## 🔐 Sicherheit
 
 - Kein Server — alles client-seitig
 - Keine externen APIs
-- pdf-lib von vertrauenswürdiger CDN
+- Bibliotheken und Schriften werden mit der Website ausgeliefert
 - PDF-Daten werden nicht hochgeladen (bleiben im Browser)
 - Config kann vom Benutzer editiert werden (auf der Seite)
 
@@ -151,7 +161,8 @@ Standalone HTML — einfach `index.html` im Browser öffnen.
 pdf-lib kann **neuen Text hinzufügen** und **Anmerkungen einfügen**, aber:
 - **Vorhandenen Text kann nicht editiert werden** — pdf-lib behandelt PDF-Text als schreibgeschützt
 - **Vorhandene Elemente können nicht gelöscht werden** — Überzeichnung mit weißen Formen möglich
-- **Formulare können befüllt werden** — Wenn Formularfelder vorhanden
+- Vorhandene Formularfelder bleiben erhalten.
+- Passwortgeschützte PDF-Dateien werden nicht geöffnet.
 
 ---
 

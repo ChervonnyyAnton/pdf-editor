@@ -10,13 +10,13 @@
 
 ## 1. Verification Gates (Structural Checks)
 
-### VG-01: Single-File Architecture
+### VG-01: Static GitHub Pages Build
 | Check | Expected | Verification |
 |-------|----------|--------------|
-| Self-contained HTML | No external CSS/JS files | `grep` for external refs — only pdf-lib + jsPDF CDNs allowed |
+| Static output | Application and pinned browser assets in the Pages artifact | Run `npm run build` |
 | Valid HTML5 | DOCTYPE, head, body present | File starts with `<!DOCTYPE html>` |
 | CSS embedded | All styles in `<style>` | No external CSS references |
-| JS embedded | All logic in `<script>` | No external JS files |
+| JavaScript paths | Browser assets use project-relative URLs | Run `npm test` against the Pages artifact |
 
 ### VG-02: Config-Driven Architecture
 | Check | Expected | Verification |
@@ -38,8 +38,8 @@
 ### VG-04: PDF Rendering (Preview)
 | Check | Expected | Verification |
 |-------|----------|--------------|
-| pdf-lib loaded | CDN reference | `pdf-lib.min.js` in `<head>` |
-| Canvas rendering | PDF rendered to canvas | Canvas + pdf-lib render code |
+| pdf-lib loaded | Local asset | `pdf-lib.min.js` in `<head>` |
+| Canvas rendering | PDF rendered to canvas | PDF.js page rendering |
 | Page navigation | Prev/Next buttons | Navigation UI + logic |
 | Zoom controls | Zoom in/out | Zoom UI + logic |
 | A4 proportions | Correct aspect ratio | Page dimensions correct |

@@ -1,31 +1,30 @@
 import { defineConfig, devices } from '@playwright/test';
-import path from 'path';
-import { fileURLToPath } from 'url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-// Self-contained HTML — no server needed. Playwright supports file:/// URLs natively.
-const BASE_URL = 'file://' + path.resolve(__dirname, 'index.html');
+const appUrl = process.env.APP_URL || 'http://127.0.0.1:4174/pdf-editor/';
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: '**/*.spec.ts',
-  timeout: 60000,
+  timeout: 30000,
   expect: { timeout: 5000 },
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  workers: 1,
-  reporter: 'html',
+  retries: process.env.CI ? 1 : 0,
+  workers: process.env.CI ? 2 : 3,
   use: {
-    trace: 'on-first-retry',
+    baseURL: appUrl,
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [
-    {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+  webServer: process.env.APP_URL ? undefined : {
+    command: 'npm run serve',
+    url: appUrl,
+    reuseExistingServer: !process.env.CI,
+  },
+  projects: [{
+    name: 'chromium',
+    use: {
+      ...devices['Desktop Chrome'],
+      launchOptions: { executablePath: process.env.CHROMIUM_PATH },
     },
-  ],
+  }],
 });
