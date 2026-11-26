@@ -31,7 +31,7 @@ async function exportedText(page: Page) {
         const sheet = await doc.getPage(index);
         const content = await sheet.getTextContent();
         pages.push(content.items.filter(item => item.str).map(item => ({
-          text: item.str, x: item.transform[4], y: item.transform[5], size: item.height * sheet.userUnit
+          text: item.str, x: item.transform[4], y: item.transform[5], width: item.width, size: item.height * sheet.userUnit
         })));
       }
       return pages;
@@ -276,6 +276,19 @@ test('wraps an unbroken identifier inside the visible crop instead of clipping i
   expect([...lines.values()].join('').normalize('NFD')).toBe(marks);
   expect(lines.size).toBeGreaterThan(1);
   for (const line of lines.values()) expect(line.normalize('NFD')).toMatch(/^(q\u0307)+$/u);
+});
+
+test('fits standard-font kerning pairs inside the downloaded page', async ({ page }) => {
+  const doc = await PDFDocument.create();
+  doc.addPage([160, 240]);
+  await openPDF(page, doc);
+  const note = 'AV'.repeat(16);
+  await page.locator('[data-tool=text]').click();
+  await page.locator('#textSize').selectOption('12pt');
+  await addText(page, note);
+  const [lines] = await exportedText(page);
+  expect(lines.map(item => item.text).join('')).toBe(note);
+  for (const line of lines) expect(line.x + line.width).toBeLessThanOrEqual(160.01);
 });
 
 test('retains the draft when text would run below the visible page', async ({ page }) => {

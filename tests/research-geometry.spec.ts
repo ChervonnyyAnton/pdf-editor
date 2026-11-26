@@ -117,6 +117,23 @@ test('configured banner width, padding, background and opacity survive PDF expor
 });
 
 
+test('composes a CSS banner background alpha with its PDF opacity', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
+  const textarea = page.locator('#configTextarea');
+  const config = JSON.parse(await textarea.inputValue());
+  Object.assign(config.disclaimer.pdf, {
+    bgColor: 'rgba(0, 255, 0, 0.75)', opacity: 2 / 3, padding: '20pt',
+  });
+  await textarea.fill(JSON.stringify(config));
+  await page.getByRole('button', { name: 'Konfiguration speichern' }).click();
+  await page.locator('#fileInput').setInputFiles({
+    name: 'translucent.pdf', mimeType: 'application/pdf', buffer: await sourcePdf(),
+  });
+  await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
+  expect(await inspectExport(page, await downloadPdf(page), 1, [[.25, .04, 'light-green']])).toEqual([true]);
+});
+
 test('two-click shapes and styled text export at phone width', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 });
   await page.goto('./');

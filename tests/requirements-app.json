@@ -132,7 +132,8 @@
     "keeps point sizes and explicit blank lines on a rotated cropped UserUnit page",
     "wraps an unbroken identifier inside the visible crop instead of clipping it",
     "retains the draft when text would run below the visible page",
-    "applies all standard typefaces and rejects a single glyph outside horizontal or vertical bounds"
+    "applies all standard typefaces and rejects a single glyph outside horizontal or vertical bounds",
+    "fits standard-font kerning pairs inside the downloaded page"
   ],
   "E-F14": [
     "8.1 — disclaimer checkbox is checked by default",
@@ -145,7 +146,8 @@
     "exports Unicode text and the enabled disclaimer, and lets users undo the text",
     "configured banner width, padding, background and opacity survive PDF export",
     "an unrenderable overlay hides the obsolete preview and can be corrected in place",
-    "banner dimensions use physical units and stay inside differently rotated and cropped pages"
+    "banner dimensions use physical units and stay inside differently rotated and cropped pages",
+    "composes a CSS banner background alpha with its PDF opacity"
   ],
   "E-F15": [
     "exports Unicode text and the enabled disclaimer, and lets users undo the text",

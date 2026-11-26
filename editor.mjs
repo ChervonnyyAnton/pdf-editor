@@ -17,7 +17,7 @@ async function prepareWorker() {
     GlobalWorkerOptions.workerSrc = await workerModule;
 }
 
-const { PDFArray, PDFDocument, PDFName, StandardFonts, breakTextIntoLines, degrees, rgb } = window.PDFLib;
+const { PDFArray, PDFDocument, PDFName, StandardFonts, breakTextIntoLines, degrees, isStandardFont, rgb } = window.PDFLib;
 const byId = id => document.getElementById(id);
 const canvas = byId('pdfCanvas');
 const paper = byId('previewPaper');
@@ -313,14 +313,16 @@ function disclaimerSettings() {
     const colorContext = document.createElement('canvas').getContext('2d');
     colorContext.fillStyle = '#ffffff';
     if (typeof pdf.bgColor === 'string') colorContext.fillStyle = pdf.bgColor;
+    colorContext.fillRect(0, 0, 1, 1);
+    const [red, green, blue, alpha] = colorContext.getImageData(0, 0, 1, 1).data;
     const percent = typeof pdf.width === 'string' && /^(\d+(?:\.\d+)?)%$/.exec(pdf.width.trim());
     return {
         text,
         color: byId('disclaimerColor').value,
-        background: colorValue(colorContext.fillStyle, '#ffffff'),
+        background: rgb(red / 255, green / 255, blue / 255),
         bottom: byId('disclaimerPosition').value === 'bottom',
         size: Math.min(48, Math.max(4, parseInt(pdf.fontSize) || 7)),
-        opacity: typeof pdf.opacity === 'number' ? Math.min(1, Math.max(0, pdf.opacity)) : 0.9,
+        opacity: (typeof pdf.opacity === 'number' ? Math.min(1, Math.max(0, pdf.opacity)) : 0.9) * (alpha / 255),
         padding: lengthInPoints(pdf.padding) ?? 4,
         widthPoints: lengthInPoints(pdf.width),
         widthFraction: percent && Number(percent[1]) > 0 ? Math.min(1, Number(percent[1]) / 100) : 1
@@ -362,6 +364,14 @@ async function fontFor(document, cache, face, text) {
     }
     if (!supported(unicode)) throw new Error('Einige Zeichen sind in der PDF-Schrift nicht verfügbar.');
     return unicode;
+}
+
+function drawnTextWidth(font, text, size) {
+    if (!isStandardFont(font.name)) return font.widthOfTextAtSize(text, size);
+    // Standard-font Tj output uses glyph advances without pair kerning.
+    let width = 0;
+    for (const glyph of text) width += font.widthOfTextAtSize(glyph, size);
+    return width;
 }
 
 function point(viewport, x, y) {
@@ -417,7 +427,6 @@ async function drawDisclaimer(document, pages, source, rotations, cache, setting
     const text = cleanText(settings.text);
     const font = await fontFor(document, cache, 'helvetica', text);
     const color = pdfColor(settings.color);
-    const background = pdfColor(settings.background);
     for (const [index, page] of pages.entries()) {
         const original = await source.getPage(index + 1);
         const angle = (original.rotate + (rotations.get(index) || 0)) % 360;
@@ -431,7 +440,7 @@ async function drawDisclaimer(document, pages, source, rotations, cache, setting
             ? settings.widthPoints / unit
             : available * settings.widthFraction);
         const padding = Math.min(settings.padding / unit, bannerWidth / 4, height / 12);
-        const textWidth = font.widthOfTextAtSize(text, 1);
+        const textWidth = drawnTextWidth(font, text, 1);
         const size = Math.min(settings.size / unit, height / 5, (bannerWidth - 2 * padding) / Math.max(1, textWidth));
         const textHeight = font.heightAtSize(size, { descender: false });
         const bannerHeight = textHeight + padding * 2;
@@ -441,7 +450,7 @@ async function drawDisclaimer(document, pages, source, rotations, cache, setting
             ...point(viewport, (width - bannerWidth) * unit / 2, bottom),
             width: bannerWidth,
             height: bannerHeight,
-            color: background,
+            color: settings.background,
             borderColor: color,
             borderWidth: 0.8 / unit,
             opacity: settings.opacity,
@@ -731,7 +740,7 @@ canvas.addEventListener('keydown', event => {
 });
 
 function fitAnnotationText(text, font, size, width, above, below) {
-    const measure = line => font.widthOfTextAtSize(line, size);
+    const measure = line => drawnTextWidth(font, line, size);
     const noSpace = () => new Error('Zu wenig Platz für den Text. Bitte eine andere Position oder kleinere Schrift wählen.');
     const lines = [];
     for (const paragraph of text.split('\n')) {
