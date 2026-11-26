@@ -1,0 +1,30 @@
+{
+  "QA-N01": [
+    "opens and downloads an unmodified PDF byte-for-byte at phone width using only the app origin",
+    "validates glyphs and retries a failed font without losing a newer draft or sending document data",
+    "round-trips a form value, attachment and metadata through a page edit"
+  ],
+  "QA-N02": {"proof":"pages"},
+  "QA-N03": [
+    {"title":"opens and downloads an unmodified PDF byte-for-byte at phone width using only the app origin","projects":["chromium","firefox","webkit"]},
+    {"title":"exports Unicode text and the enabled disclaimer, and lets users undo the text","projects":["chromium","firefox","webkit"]},
+    {"title":"two-click shapes and styled text export at phone width","projects":["chromium","firefox","webkit"]}
+  ],
+  "QA-N04": [
+    {"title":"audits accessibility of the editing controls with a file loaded","projects":["chromium","firefox","webkit"]},
+    "a keyboard user can place a highlight, undo it and export the original bytes",
+    "keyboard placement announces coordinates and clears interrupted or secondary gestures",
+    "file picker, keyboard and drop states support repeated uppercase files and three size units"
+  ],
+  "QA-N05": [{"title":"can reopen the same PDF after a worker request fails","projects":["chromium","firefox","webkit"]}],
+  "QA-N06": {"proof":"perf"},
+  "QA-N07": {"proof":"pages"},
+  "QA-N08": {"proof":"traceability"},
+  "QA-N09": {"proof":"functions"},
+  "QA-N10": [
+    "renders original content and keeps edits across page changes, rotation and repeat exports",
+    "round-trips a form value, attachment and metadata through a page edit",
+    "drag and drop, zoom, refresh and undo preserve all exported shape geometries",
+    "banner dimensions use physical units and stay inside differently rotated and cropped pages"
+  ]
+}

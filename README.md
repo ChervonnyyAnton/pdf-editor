@@ -83,6 +83,7 @@ apps/pdf-editor/
 - **Overlay** — Text über das gesamte PDF legen
 - **Checkbox** — Aktivieren/Deaktivieren
 - **Position** — Oben oder unten
+- **Layout** — `disclaimer.pdf` steuert Hintergrundfarbe, Deckkraft, Innenabstand und Breite. Die Breite kann als Prozentwert oder mit einer Maßeinheit wie `mm` angegeben werden.
 
 ## 🔄 Arbeitsablauf
 

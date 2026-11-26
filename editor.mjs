@@ -297,14 +297,33 @@ function pdfColor(hex) {
     return rgb(...hex.slice(1).match(/../g).map(component => parseInt(component, 16) / 255));
 }
 
+const pointsPerUnit = { pt: 1, px: 0.75, mm: 72 / 25.4, cm: 72 / 2.54, in: 72 };
+
+function lengthInPoints(value) {
+    const match = typeof value === 'string' && /^(\d+(?:\.\d+)?)\s*(pt|px|mm|cm|in)$/i.exec(value.trim());
+    if (!match) return undefined;
+    const points = Number(match[1]) * pointsPerUnit[match[2].toLowerCase()];
+    return Number.isFinite(points) ? points : undefined;
+}
+
 function disclaimerSettings() {
     const { pdf } = config.disclaimer;
+    const text = byId('disclaimerCheckbox').checked ? byId('disclaimerText').value.trim() : '';
+    if (!text) return { text };
+    const colorContext = document.createElement('canvas').getContext('2d');
+    colorContext.fillStyle = '#ffffff';
+    if (typeof pdf.bgColor === 'string') colorContext.fillStyle = pdf.bgColor;
+    const percent = typeof pdf.width === 'string' && /^(\d+(?:\.\d+)?)%$/.exec(pdf.width.trim());
     return {
-        text: byId('disclaimerCheckbox').checked ? byId('disclaimerText').value.trim() : '',
+        text,
         color: byId('disclaimerColor').value,
+        background: colorValue(colorContext.fillStyle, '#ffffff'),
         bottom: byId('disclaimerPosition').value === 'bottom',
         size: Math.min(48, Math.max(4, parseInt(pdf.fontSize) || 7)),
-        opacity: typeof pdf.opacity === 'number' ? Math.min(1, Math.max(0, pdf.opacity)) : 0.9
+        opacity: typeof pdf.opacity === 'number' ? Math.min(1, Math.max(0, pdf.opacity)) : 0.9,
+        padding: lengthInPoints(pdf.padding) ?? 4,
+        widthPoints: lengthInPoints(pdf.width),
+        widthFraction: percent && Number(percent[1]) > 0 ? Math.min(1, Number(percent[1]) / 100) : 1
     };
 }
 
@@ -398,6 +417,7 @@ async function drawDisclaimer(document, pages, source, rotations, cache, setting
     const text = cleanText(settings.text);
     const font = await fontFor(document, cache, 'helvetica', text);
     const color = pdfColor(settings.color);
+    const background = pdfColor(settings.background);
     for (const [index, page] of pages.entries()) {
         const original = await source.getPage(index + 1);
         const angle = (original.rotate + (rotations.get(index) || 0)) % 360;
@@ -406,24 +426,29 @@ async function drawDisclaimer(document, pages, source, rotations, cache, setting
         const width = viewport.width / unit;
         const height = viewport.height / unit;
         const inset = Math.min(4 / unit, width / 12, height / 12);
-        const maxWidth = width - 4 * inset;
-        const size = Math.min(settings.size / unit, height / 5, maxWidth / Math.max(1, font.widthOfTextAtSize(text, 1)));
+        const available = width - 2 * inset;
+        const bannerWidth = Math.min(available, settings.widthPoints > 0
+            ? settings.widthPoints / unit
+            : available * settings.widthFraction);
+        const padding = Math.min(settings.padding / unit, bannerWidth / 4, height / 12);
+        const textWidth = font.widthOfTextAtSize(text, 1);
+        const size = Math.min(settings.size / unit, height / 5, (bannerWidth - 2 * padding) / Math.max(1, textWidth));
         const textHeight = font.heightAtSize(size, { descender: false });
-        const bannerHeight = textHeight + inset * 2;
+        const bannerHeight = textHeight + padding * 2;
         const bottom = settings.bottom ? viewport.height - inset * unit : (inset + bannerHeight) * unit;
         const rotate = degrees(angle);
         page.drawRectangle({
-            ...point(viewport, inset * unit, bottom),
-            width: width - 2 * inset,
+            ...point(viewport, (width - bannerWidth) * unit / 2, bottom),
+            width: bannerWidth,
             height: bannerHeight,
-            color: rgb(1, 1, 1),
+            color: background,
             borderColor: color,
             borderWidth: 0.8 / unit,
             opacity: settings.opacity,
             rotate
         });
         page.drawText(text, {
-            ...point(viewport, (width - font.widthOfTextAtSize(text, size)) * unit / 2, bottom - inset * unit),
+            ...point(viewport, (width - textWidth * size) * unit / 2, bottom - padding * unit),
             size, color, font, rotate
         });
     }
@@ -589,7 +614,8 @@ function rotatePage() {
     updateDocument();
 }
 
-function clearPlacement() {
+function clearPlacement(event) {
+    if (event && (!event.isPrimary || (drag && drag.pointer !== event.pointerId))) return;
     if (drag && canvas.hasPointerCapture(drag.pointer)) canvas.releasePointerCapture(drag.pointer);
     drag = undefined;
     textPoint = undefined;
@@ -794,7 +820,7 @@ async function exportPDF() {
         const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
         const link = document.createElement('a');
         link.href = url;
-        link.download = 'editiert_' + state.name.replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*]/g, '_').slice(0, 100) + '.pdf';
+        link.download = 'editiert_' + state.name.replace(/(?:\.pdf)+$/i, '').replace(/[<>:"/\\|?*]/g, '_').slice(0, 100) + '.pdf';
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 30000);
         toast('PDF erfolgreich heruntergeladen');

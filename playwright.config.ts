@@ -1,9 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const pdfSpecs = /(?:pdf-output|research[^/]*)\.spec\.ts$/;
+const pdfSpecs = /(?:pdf-output|research[^/]*|creator-requirements|requirements-editor)\.spec\.ts$/;
 const appUrl = process.env.APP_URL || 'http://127.0.0.1:4174/pdf-editor/';
 
 export default defineConfig({
+  metadata: { appUrl },
+  reporter: process.env.PDF_TEST_REPORT
+    ? [['line'], ['json', { outputFile: process.env.PDF_TEST_REPORT }]]
+    : 'line',
   testDir: './tests',
   timeout: 30000,
   expect: { timeout: 5000 },

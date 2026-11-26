@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test-fixtures';
 import { AxeBuilder } from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
-import { degrees, PDFDocument, PDFName, rgb } from 'pdf-lib';
+import { decodePDFRawStream, degrees, PDFArray, PDFDocument, PDFName, PDFRawStream, rgb } from 'pdf-lib';
 
 async function openPDF(page: Page, doc: PDFDocument, name = 'review.pdf') {
   await page.goto('./');
@@ -83,8 +83,14 @@ test('clears a tabbed draft after adding it to the PDF', async ({ page }) => {
   const doc = await PDFDocument.create();
   doc.addPage();
   await openPDF(page, doc);
-  await addText(page, 'First\tSecond');
+  await addText(page, 'First\tSecond\r\nThird\rFourth');
   await expect(page.locator('#textInput')).toHaveValue('');
+  const pdf = await PDFDocument.load(await downloadPDF(page));
+  const content = pdf.getPage(0).node.Contents() as PDFArray;
+  const ops = content.asArray().map(ref => Buffer.from(decodePDFRawStream(pdf.context.lookup(ref, PDFRawStream)).decode()).toString('latin1')).join('\n');
+  for (const line of ['First    Second', 'Third', 'Fourth']) {
+    expect(ops).toContain('<' + Buffer.from(line).toString('hex').toUpperCase() + '> Tj');
+  }
   const [items] = await exportedText(page);
   expect(items.map(item => item.text).join(' ')).toMatch(/First\s+Second/);
 });
@@ -260,6 +266,16 @@ test('wraps an unbroken identifier inside the visible crop instead of clipping i
   const [items] = await exportedText(page);
   expect(items.map(item => item.text).join('')).toBe(identifier);
   expect(new Set(items.map(item => item.y)).size).toBeGreaterThan(1);
+  await page.locator('#undoBtn').click();
+  await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
+  const marks = 'q\u0307'.repeat(35);
+  await addText(page, marks);
+  const [marked] = await exportedText(page);
+  const lines = new Map<number, string>();
+  for (const item of marked) lines.set(item.y, (lines.get(item.y) || '') + item.text);
+  expect([...lines.values()].join('').normalize('NFD')).toBe(marks);
+  expect(lines.size).toBeGreaterThan(1);
+  for (const line of lines.values()) expect(line.normalize('NFD')).toMatch(/^(q\u0307)+$/u);
 });
 
 test('retains the draft when text would run below the visible page', async ({ page }) => {

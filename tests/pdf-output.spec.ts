@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test-fixtures';
+import { attachReleaseSample } from './sample-evidence';
 import { readFile } from 'node:fs/promises';
 import { degrees, PDFDocument, rgb } from 'pdf-lib';
 
@@ -100,9 +101,7 @@ test('exports Unicode text and the enabled disclaimer, and lets users undo the t
   }, bytes.toString('base64'));
   expect(extracted).toContain('Привет, Вена!');
   expect(extracted).toContain('NICHT VERWENDEN!');
-  if (process.env.PDF_SAVE_SAMPLES === '1') {
-    await file.saveAs(testInfo.outputPath('sample-edited.pdf'));
-  }
+  await attachReleaseSample(file, testInfo);
   await page.locator('#undoBtn').click();
   await expect(page.locator('#undoBtn')).toBeDisabled();
 });

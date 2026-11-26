@@ -25,17 +25,44 @@ jobs:
       - run: npm ci --omit=optional
       - run: npm run lint
       - run: npx playwright install --with-deps chromium firefox webkit
+      - run: sudo apt-get install -y poppler-utils
       - run: npm test
-        timeout-minutes: 10
+        timeout-minutes: 12
+        env:
+          PDF_CODE_COVERAGE: '1'
+          PDF_TEST_REPORT: reports/build-tests.json
+      - uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: '1.3.0'
+      - run: npm run perf
+        timeout-minutes: 2
+      - run: npm run verify:evidence
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build-evidence
+          path: |
+            reports/build-tests.json
+            reports/function-coverage.json
+            reports/istanbul-coverage.json
+            reports/requirements-build.json
+            reports/release-manifest.json
+            reports/k6/
+          if-no-files-found: error
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: test-results
           path: test-results/
+      - name: Package the verified Pages artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: tar --directory .pages/pdf-editor --create --file "$RUNNER_TEMP/artifact.tar" .
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          path: .pages/pdf-editor
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+          if-no-files-found: error
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -61,7 +88,7 @@ jobs:
     name: Check PDF output on the public site
     needs: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -71,25 +98,43 @@ jobs:
       - run: npm ci --omit=optional
       - run: npx playwright install --with-deps chromium firefox webkit
         timeout-minutes: 10
+      - run: sudo apt-get install -y poppler-utils
+      - uses: actions/download-artifact@v7
+        with:
+          name: build-evidence
+          path: reports
+      - run: npm run build
       - name: Wait for Pages
         env:
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
         run: curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --max-time 10 --retry-max-time 90 "$PAGE_URL" -o /dev/null
-      - run: npx playwright test '(pdf-output|research[^/]*)\.spec\.ts$' --reporter=line
-        timeout-minutes: 5
+      - run: npm test
+        timeout-minutes: 12
         env:
           APP_URL: ${{ needs.deploy.outputs.page_url }}
           PDF_SAVE_SAMPLES: '1'
+          PDF_TEST_REPORT: reports/pages-tests.json
+          PDF_RELEASE_MANIFEST: reports/release-manifest.json
+      - name: Save sample PDFs downloaded from Pages
+        id: samples
+        uses: actions/upload-artifact@v7
+        with:
+          name: public-pdf-samples
+          path: test-results/**/sample-*.pdf
+          if-no-files-found: error
+          retention-days: 7
+      - run: npm run verify:evidence -- --pages
+        env:
+          PDF_SAMPLES_ARTIFACT_URL: ${{ steps.samples.outputs.artifact-url }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-evidence
+          path: |
+            reports/pages-tests.json
+            reports/requirements-final.json
+          if-no-files-found: error
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: public-test-results
           path: test-results/
-      - name: Save sample PDFs downloaded from Pages
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: public-pdf-samples
-          path: test-results/**/sample-*.pdf
-          if-no-files-found: ignore
-          retention-days: 7

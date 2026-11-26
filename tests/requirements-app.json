@@ -1,0 +1,256 @@
+{
+  "E-F01": [
+    "1.1 — renders full app layout on load",
+    "1.2 — skip link is present",
+    "1.3 — sidebar has form role",
+    "3.1 — upload zone has correct ARIA attributes",
+    "3.3 — upload zone has correct initial text",
+    "3.4 — file info is hidden before upload",
+    "4.2 — select tool is active by default",
+    "7.1 — page nav card is hidden before upload",
+    "9.1 — export button is disabled before upload",
+    "9.3 — refresh button is disabled before upload",
+    "13.1 — selecting text tool without PDF shows warning",
+    "13.2 — selecting highlight tool without PDF shows warning",
+    "recovers corrupt preferences and atomically validates, reloads and saves settings",
+    "page navigation and rotation stay local to each page and honor disabled controls"
+  ],
+  "E-F02": [
+    "3.1 — upload zone has correct ARIA attributes",
+    "3.2 — file input has correct accept attribute",
+    "3.5 — uploading a valid PDF updates upload zone",
+    "3.6 — file info displays after upload",
+    "7.3 — page info displays after upload",
+    "19.3 — very large file name handled gracefully",
+    "drag and drop, zoom, refresh and undo preserve all exported shape geometries",
+    "can reopen the same PDF after a worker request fails",
+    "file picker, keyboard and drop states support repeated uppercase files and three size units",
+    "the 50 MiB file limit includes its boundary and invalid replacements preserve edited data"
+  ],
+  "E-F03": [
+    "3.7 — uploading non-PDF file shows error toast",
+    "3.8 — uploading invalid PDF shows error toast",
+    "19.1 — empty PDF file (0 bytes) shows error toast",
+    "19.2 — truncated/corrupted PDF shows error toast",
+    "19.4 — rapid uploads leave the newest PDF open",
+    "a slow file read cannot replace the newer document or its edits",
+    "the 50 MiB file limit includes its boundary and invalid replacements preserve edited data",
+    "reset and disposal failures leave an empty editor and permit a new session"
+  ],
+  "E-F04": [
+    "7.1 — page nav card is hidden before upload",
+    "7.2 — page nav card is visible after upload",
+    "7.3 — page info displays after upload",
+    "renders original content and keeps edits across page changes, rotation and repeat exports",
+    "page navigation and rotation stay local to each page and honor disabled controls",
+    "undo follows cross-page creation order while preserving the rotation and original content",
+    "a late completed render cannot replace the selected page and refresh retains identical pixels"
+  ],
+  "E-F05": [
+    "7.4 — zoom select has correct options",
+    "7.5 — fit to width is selected by default",
+    "18.3 — zoom level changes",
+    "drag and drop, zoom, refresh and undo preserve all exported shape geometries",
+    "page navigation and rotation stay local to each page and honor disabled controls",
+    "fit width responds to resize up to 300 percent and fixed zoom preserves the viewport size",
+    "limits raster dimensions and area without moving PDF coordinates at DPR two"
+  ],
+  "E-F06": [
+    "renders original content and keeps edits across page changes, rotation and repeat exports",
+    "text positions agree with PDF coordinates at all four page rotations",
+    "page navigation and rotation stay local to each page and honor disabled controls",
+    "undo follows cross-page creation order while preserving the rotation and original content"
+  ],
+  "E-F07": [
+    "4.1 — all 5 tool buttons are visible",
+    "4.2 — select tool is active by default",
+    "4.3 — switching to text tool",
+    "4.4 — text tool shows text options card",
+    "4.5 — text tool hides text options card",
+    "4.6 — switching to highlight tool shows annotation options",
+    "4.7 — shape tool shows shape type selector",
+    "4.8 — select tool hides annotation options",
+    "6.1 — annotation color picker is present",
+    "6.2 — shape type selector is only visible for shape tool",
+    "14.3 — all tool buttons have aria-pressed",
+    "18.2 — rapid tool switching",
+    "disabled tools stay hidden after saving configuration and reloading",
+    "page navigation and rotation stay local to each page and honor disabled controls",
+    "keyboard placement announces coordinates and clears interrupted or secondary gestures"
+  ],
+  "E-F08": [
+    "renders original content and keeps edits across page changes, rotation and repeat exports",
+    "text positions agree with PDF coordinates at all four page rotations",
+    "drag and drop, zoom, refresh and undo preserve all exported shape geometries",
+    "two-click shapes and styled text export at phone width",
+    "keyboard placement announces coordinates and clears interrupted or secondary gestures",
+    "a diagram gesture below the threshold stays pending and a reversed arrow keeps both head strokes"
+  ],
+  "E-F09": [
+    "renders original content and keeps edits across page changes, rotation and repeat exports",
+    "drag and drop, zoom, refresh and undo preserve all exported shape geometries",
+    "two-click shapes and styled text export at phone width",
+    "a keyboard user can place a highlight, undo it and export the original bytes",
+    "keyboard placement announces coordinates and clears interrupted or secondary gestures",
+    "a diagram gesture below the threshold stays pending and a reversed arrow keeps both head strokes"
+  ],
+  "E-F10": [
+    "a keyboard user can place a highlight, undo it and export the original bytes",
+    "keyboard placement announces coordinates and clears interrupted or secondary gestures"
+  ],
+  "E-F11": [
+    "5.1 — text options: font selector has correct fonts",
+    "5.2 — text options: size selector has correct sizes",
+    "5.3 — text options: color picker is present",
+    "5.4 — text options: text input placeholder",
+    "5.5 — text options: apply text button exists",
+    "5.6 — applying text without text input shows warning",
+    "18.5 — text color changes",
+    "two-click shapes and styled text export at phone width",
+    "keeps point sizes and explicit blank lines on a rotated cropped UserUnit page",
+    "clears a tabbed draft after adding it to the PDF",
+    "keyboard placement announces coordinates and clears interrupted or secondary gestures",
+    "validates glyphs and retries a failed font without losing a newer draft or sending document data",
+    "applies all standard typefaces and rejects a single glyph outside horizontal or vertical bounds",
+    "limits raster dimensions and area without moving PDF coordinates at DPR two"
+  ],
+  "E-F12": [
+    "exports Unicode text and the enabled disclaimer, and lets users undo the text",
+    "two-click shapes and styled text export at phone width",
+    "an unrenderable overlay hides the obsolete preview and can be corrected in place",
+    "validates glyphs and retries a failed font without losing a newer draft or sending document data",
+    "applies all standard typefaces and rejects a single glyph outside horizontal or vertical bounds"
+  ],
+  "E-F13": [
+    "keeps point sizes and explicit blank lines on a rotated cropped UserUnit page",
+    "wraps an unbroken identifier inside the visible crop instead of clipping it",
+    "retains the draft when text would run below the visible page",
+    "applies all standard typefaces and rejects a single glyph outside horizontal or vertical bounds"
+  ],
+  "E-F14": [
+    "8.1 — disclaimer checkbox is checked by default",
+    "8.2 — disclaimer text field has default value",
+    "8.3 — disclaimer position selector has options",
+    "8.4 — disclaimer color picker defaults to red",
+    "8.5 — unchecking disclaimer",
+    "8.6 — changing disclaimer text updates label",
+    "18.4 — disclaimer color changes",
+    "exports Unicode text and the enabled disclaimer, and lets users undo the text",
+    "configured banner width, padding, background and opacity survive PDF export",
+    "an unrenderable overlay hides the obsolete preview and can be corrected in place",
+    "banner dimensions use physical units and stay inside differently rotated and cropped pages"
+  ],
+  "E-F15": [
+    "exports Unicode text and the enabled disclaimer, and lets users undo the text",
+    "a keyboard user can place a highlight, undo it and export the original bytes",
+    "drag and drop, zoom, refresh and undo preserve all exported shape geometries",
+    "page navigation and rotation stay local to each page and honor disabled controls",
+    "undo follows cross-page creation order while preserving the rotation and original content"
+  ],
+  "E-F16": [
+    "9.1 — export button is disabled before upload",
+    "9.2 — export button is enabled after upload",
+    "10.1 — export downloads a readable PDF and shows success",
+    "renders original content and keeps edits across page changes, rotation and repeat exports",
+    "exports Unicode text and the enabled disclaimer, and lets users undo the text",
+    "opens and downloads an unmodified PDF byte-for-byte at phone width using only the app origin",
+    "round-trips a form value, attachment and metadata through a page edit",
+    "validates glyphs and retries a failed font without losing a newer draft or sending document data",
+    "clock-controlled notifications, diagnostics and export URLs have bounded lifetimes",
+    "failed exports retry cleanly and late completion never downloads the previous session",
+    "download preserves the embedded source font and reproduces the edited preview pixel for pixel"
+  ],
+  "E-F17": [
+    "11.1 — reset restores initial state",
+    "renders original content and keeps edits across page changes, rotation and repeat exports",
+    "page navigation and rotation stay local to each page and honor disabled controls",
+    "reset and disposal failures leave an empty editor and permit a new session"
+  ],
+  "E-F18": [
+    "12.1 — config editor toggles visibility",
+    "12.2 — invalid JSON save shows error toast",
+    "disabled tools stay hidden after saving configuration and reloading",
+    "configured banner width, padding, background and opacity survive PDF export",
+    "recovers corrupt preferences and atomically validates, reloads and saves settings",
+    "page navigation and rotation stay local to each page and honor disabled controls",
+    "banner dimensions use physical units and stay inside differently rotated and cropped pages"
+  ],
+  "E-F19": [
+    "2.1 — debug mode via URL param",
+    "2.2 — debug mode toggles via button",
+    "13.1 — selecting text tool without PDF shows warning",
+    "13.2 — selecting highlight tool without PDF shows warning",
+    "18.1 — toast container has correct ARIA attributes",
+    "an unrenderable overlay hides the obsolete preview and can be corrected in place",
+    "recovers corrupt preferences and atomically validates, reloads and saves settings",
+    "validates glyphs and retries a failed font without losing a newer draft or sending document data",
+    "clock-controlled notifications, diagnostics and export URLs have bounded lifetimes",
+    "failed exports retry cleanly and late completion never downloads the previous session",
+    "reset and disposal failures leave an empty editor and permit a new session"
+  ],
+  "E-F20": [
+    "renders original content and keeps edits across page changes, rotation and repeat exports",
+    "exports Unicode text and the enabled disclaimer, and lets users undo the text",
+    "drag and drop, zoom, refresh and undo preserve all exported shape geometries",
+    "an unrenderable overlay hides the obsolete preview and can be corrected in place",
+    "failed exports retry cleanly and late completion never downloads the previous session",
+    "a late completed render cannot replace the selected page and refresh retains identical pixels",
+    "download preserves the embedded source font and reproduces the edited preview pixel for pixel"
+  ],
+  "E-N01": [
+    "opens and downloads an unmodified PDF byte-for-byte at phone width using only the app origin",
+    "validates glyphs and retries a failed font without losing a newer draft or sending document data"
+  ],
+  "E-N02": [
+    "opens and downloads an unmodified PDF byte-for-byte at phone width using only the app origin",
+    "renders original content and keeps edits across page changes, rotation and repeat exports",
+    "exports Unicode text and the enabled disclaimer, and lets users undo the text",
+    "editing a shared page content array only changes the selected page",
+    "a keyboard user can place a highlight, undo it and export the original bytes",
+    "round-trips a form value, attachment and metadata through a page edit",
+    "drag and drop, zoom, refresh and undo preserve all exported shape geometries",
+    "the 50 MiB file limit includes its boundary and invalid replacements preserve edited data",
+    "undo follows cross-page creation order while preserving the rotation and original content",
+    "download preserves the embedded source font and reproduces the edited preview pixel for pixel"
+  ],
+  "E-N03": [
+    "exports Unicode text and the enabled disclaimer, and lets users undo the text",
+    "can reopen the same PDF after a worker request fails",
+    "a slow file read cannot replace the newer document or its edits",
+    "an unrenderable overlay hides the obsolete preview and can be corrected in place",
+    "validates glyphs and retries a failed font without losing a newer draft or sending document data",
+    "clock-controlled notifications, diagnostics and export URLs have bounded lifetimes",
+    "failed exports retry cleanly and late completion never downloads the previous session",
+    "reset and disposal failures leave an empty editor and permit a new session",
+    "a late completed render cannot replace the selected page and refresh retains identical pixels"
+  ],
+  "E-N04": [
+    "1.2 — skip link is present",
+    "3.1 — upload zone has correct ARIA attributes",
+    "14.1 — the initial editor meets the tested WCAG A and AA rules",
+    "14.2 — keyboard navigation works",
+    "14.3 — all tool buttons have aria-pressed",
+    "17.1 — sidebar collapses on narrow viewport",
+    "17.2 — normal layout restored on wide viewport",
+    "18.1 — toast container has correct ARIA attributes",
+    "mobile file names stay readable inside the upload field and toast",
+    "audits accessibility of the editing controls with a file loaded",
+    "a keyboard user can place a highlight, undo it and export the original bytes",
+    "opens and downloads an unmodified PDF byte-for-byte at phone width using only the app origin",
+    "two-click shapes and styled text export at phone width",
+    "file picker, keyboard and drop states support repeated uppercase files and three size units",
+    "keyboard placement announces coordinates and clears interrupted or secondary gestures"
+  ],
+  "E-N05": [
+    "keeps point sizes and explicit blank lines on a rotated cropped UserUnit page",
+    "text positions agree with PDF coordinates at all four page rotations",
+    "drag and drop, zoom, refresh and undo preserve all exported shape geometries",
+    "limits raster dimensions and area without moving PDF coordinates at DPR two"
+  ],
+  "E-N06": {
+    "proof": "pages"
+  },
+  "E-N07": {
+    "proof": "perf"
+  }
+}
