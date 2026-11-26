@@ -80,7 +80,8 @@ test('exports Unicode text and the enabled disclaimer, and lets users undo the t
   await page.locator('#disclaimerCheckbox').check();
   const download = page.waitForEvent('download', { timeout: 5000 });
   await page.locator('#exportBtn').click();
-  const bytes = await readFile((await (await download).path())!);
+  const file = await download;
+  const bytes = await readFile((await file.path())!);
 
   const extracted = await page.evaluate(async (base64: string) => {
     const pdfjs = await import(new URL('./assets/pdf.min.mjs', location.href).href);
@@ -99,8 +100,8 @@ test('exports Unicode text and the enabled disclaimer, and lets users undo the t
   }, bytes.toString('base64'));
   expect(extracted).toContain('Привет, Вена!');
   expect(extracted).toContain('NICHT VERWENDEN!');
-  if (process.env.APP_URL?.startsWith('https://')) {
-    await testInfo.attach('edited.pdf', { body: bytes, contentType: 'application/pdf' });
+  if (process.env.PDF_SAVE_SAMPLES === '1') {
+    await file.saveAs(testInfo.outputPath('sample-edited.pdf'));
   }
   await page.locator('#undoBtn').click();
   await expect(page.locator('#undoBtn')).toBeDisabled();
