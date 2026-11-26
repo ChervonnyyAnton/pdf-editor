@@ -313,10 +313,13 @@ test('keyboard placement announces coordinates and clears interrupted or seconda
   const [items] = await inspectText(page, (await download(page, true)).bytes);
   expect(items.find(item => item.text === 'Keyed')).toMatchObject({ x: 110, y: 90, size: 10 });
 
+  // The export can finish before PDF.js publishes the new pointer coordinate space.
+  await expect(target).toHaveAttribute('data-page', '1');
   await page.locator('[data-tool=shape]').click();
   const box = (await target.boundingBox())!;
   await page.mouse.move(box.x + 150, box.y + 100);
   await page.mouse.down();
+  await expect(page.locator('#canvasGuide')).toBeVisible();
   const guideBefore = await page.locator('#canvasGuide').boundingBox();
   await target.dispatchEvent('pointermove', { pointerId: 99, isPrimary: false, clientX: box.x, clientY: box.y });
   expect(await page.locator('#canvasGuide').boundingBox()).toEqual(guideBefore);
