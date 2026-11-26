@@ -148,6 +148,8 @@ npx playwright install chromium
 npm test
 ```
 
+Die GitHub-Workflows prüfen den PDF-Export auch mit Firefox und WebKit. Lokal lässt sich diese Prüfung nach `npx playwright install firefox webkit` mit `PDF_BROWSER_MATRIX=1 npm test` ergänzen.
+
 ## 🔐 Sicherheit
 
 - Kein Server — alles client-seitig

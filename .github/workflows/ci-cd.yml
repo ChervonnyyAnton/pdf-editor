@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PDF_BROWSER_MATRIX: '1'
+
 jobs:
   test:
     name: Test the Pages artifact
@@ -21,7 +24,7 @@ jobs:
           cache: npm
       - run: npm ci --omit=optional
       - run: npm run lint
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm test
         timeout-minutes: 10
       - if: failure()
@@ -66,11 +69,24 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --omit=optional
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
       - name: Wait for Pages
         env:
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
         run: curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 "$PAGE_URL" -o /dev/null
-      - run: npx playwright test pdf-output.spec.ts --reporter=line
+      - run: npx playwright test '(pdf-output|research[^/]*)\.spec\.ts$' --reporter=line
         env:
           APP_URL: ${{ needs.deploy.outputs.page_url }}
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: public-test-results
+          path: test-results/
+      - name: Save sample PDFs downloaded from Pages
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: public-pdf-samples
+          path: test-results/**/attachments/*.pdf
+          if-no-files-found: ignore
+          retention-days: 7

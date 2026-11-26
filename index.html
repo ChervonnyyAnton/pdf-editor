@@ -13,7 +13,7 @@
            CSS Variables & Reset
            ═══════════════════════════════════════════════════════════ */
         :root {
-            --primary: #2e8555;
+            --primary: #267447;
             --primary-dark: #246743;
             --primary-light: #3aad6e;
             --accent: #e9c46a;
@@ -21,7 +21,7 @@
             --bg: #f4f7f5;
             --bg-card: #ffffff;
             --text: #1a2e1a;
-            --text-muted: #6b8a6b;
+            --text-muted: #506a50;
             --border: #c8d8c8;
             --danger: #d32f2f;
             --danger-light: #ffebee;
@@ -206,6 +206,7 @@
         .upload-zone input[type="file"] {
             display: none;
         }
+        .file-info, .upload-text, #disclaimerLabel { overflow-wrap: anywhere; }
         .file-info {
             margin-top: 0.4rem;
             font-size: 0.78rem;
@@ -237,6 +238,7 @@
             transition: all 0.2s;
             color: var(--text);
         }
+        .tool-btn[hidden] { display: none; }
         .tool-btn:hover {
             border-color: var(--primary);
             background: rgba(46,133,85,0.04);
@@ -395,6 +397,9 @@
             bottom: 16px;
             right: 16px;
             z-index: 9999;
+            max-width: calc(100vw - 32px);
+            overflow-wrap: anywhere;
+            pointer-events: none;
             display: flex;
             flex-direction: column;
             gap: 8px;
@@ -466,6 +471,7 @@
         .toggle-optional.open .arrow { transform: rotate(90deg); }
 
         /* ── Accessibility ──────────────────────────────── */
+        .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         .skip-link {
             position: absolute;
             top: -100%;
@@ -567,16 +573,16 @@
 
     <div class="app-layout">
         <!-- ═══ Sidebar ═══ -->
-        <aside class="sidebar" id="sidebar" role="form" aria-label="Editor-Werkzeuge">
+        <div class="sidebar" id="sidebar" role="form" aria-label="Editor-Werkzeuge">
 
             <!-- Upload zone -->
             <div class="card">
                 <h2 class="card-title">📁 PDF laden</h2>
                 <div class="upload-zone" id="uploadZone" tabindex="0"
-                     role="button" aria-label="PDF-Datei hierher ziehen oder klicken">
-                    <div class="upload-icon">📄</div>
-                    <div class="upload-text">PDF hierher ziehen oder klicken</div>
-                    <div class="upload-hint">Nur PDF-Dateien, max. 50 MB</div>
+                     role="button" aria-label="PDF-Datei hierher ziehen oder klicken" aria-labelledby="uploadAction uploadHint">
+                    <div class="upload-icon" aria-hidden="true">📄</div>
+                    <div class="upload-text" id="uploadAction">PDF hierher ziehen oder klicken</div>
+                    <div class="upload-hint" id="uploadHint">Nur PDF-Dateien, max. 50 MB</div>
                 </div>
                 <input type="file" id="fileInput" accept=".pdf" aria-label="PDF-Datei auswählen" hidden>
                 <div class="file-info" id="fileInfo" style="display:none;">
@@ -590,23 +596,23 @@
                 <h2 class="card-title">🔧 Werkzeuge</h2>
                 <div class="tool-toolbar" id="toolToolbar" role="toolbar" aria-label="Editor-Werkzeuge">
                     <button class="tool-btn active" data-tool="select"
-                            aria-label="Auswahl-Werkzeug", aria-pressed="true">
+                            aria-label="Auswählen" aria-pressed="true">
                         🖱️ Auswählen
                     </button>
                     <button class="tool-btn" data-tool="text"
-                            aria-label="Text-Werkzeug", aria-pressed="false">
+                            aria-label="Text-Werkzeug" aria-pressed="false">
                         ✏️ Text
                     </button>
                     <button class="tool-btn" data-tool="highlight"
-                            aria-label="Markieren", aria-pressed="false">
+                            aria-label="Markieren" aria-pressed="false">
                         🖍️ Markieren
                     </button>
                     <button class="tool-btn" data-tool="underline"
-                            aria-label="Unterstreichen", aria-pressed="false">
+                            aria-label="Unterstreichen" aria-pressed="false">
                         📏 Unterstreichen
                     </button>
                     <button class="tool-btn" data-tool="shape"
-                            aria-label="Form", aria-pressed="false">
+                            aria-label="Form" aria-pressed="false">
                         ⬜ Form
                     </button>
                 </div>
@@ -637,10 +643,10 @@
                     <textarea id="textInput" placeholder="Text eingeben…"
                               aria-label="Zu platzierenden Text eingeben" rows="2"></textarea>
                 </div>
-                <p style="font-size:0.72rem;color:var(--text-muted);margin:0 0 0.4rem;">Klicken Sie für die Position auf die Seite und wenden Sie dann den Text an.</p>
+                <p id="textPlacementHelp" style="font-size:0.72rem;color:var(--text-muted);margin:0 0 0.4rem;">Position anklicken oder in der Vorschau mit Pfeiltasten wählen (Umschalt für größere Schritte). Eingabe bestätigt die Position. Anschließend den Text anwenden.</p>
                 <button class="btn btn-primary btn-sm btn-full"
                         aria-label="Text auf PDF anwenden">
-                    ✓ Text anwenden
+                    ✓ Text auf PDF anwenden
                 </button>
             </div>
 
@@ -662,8 +668,8 @@
                         </select>
                     </div>
                 </div>
-                <p style="font-size:0.72rem;color:var(--text-muted);margin:0;">
-                    Auf der Seite klicken und ziehen. Die Anmerkung wird beim Loslassen übernommen.
+                <p id="annotationPlacementHelp" style="font-size:0.72rem;color:var(--text-muted);margin:0;">
+                    Auf der Seite ziehen oder Start- und Endpunkt einzeln anklicken. Mit der Tastatur beide Punkte mit Pfeiltasten wählen und jeweils mit Eingabe bestätigen. Umschalt vergrößert den Schritt, Escape bricht ab.
                 </p>
             </div>
 
@@ -727,7 +733,7 @@
                 <div class="btn-row">
                     <button class="btn btn-primary" id="exportBtn"
                             aria-label="PDF herunterladen" disabled>
-                        ⬇ PDF exportieren
+                        ⬇ PDF herunterladen
                     </button>
                     <button class="btn btn-accent" id="refreshBtn"
                             aria-label="Vorschau aktualisieren" disabled>
@@ -737,7 +743,7 @@
                 <div class="btn-row" style="margin-top:0.5rem;">
                     <button class="btn btn-outline btn-sm"
                             aria-label="Konfiguration bearbeiten">
-                        ⚙ Config
+                        ⚙ Konfiguration
                     </button>
                     <button class="btn btn-outline btn-sm" id="undoBtn" aria-label="Letzte Anmerkung rückgängig" disabled>
                         ↶ Rückgängig
@@ -760,14 +766,14 @@
                     </button>
                     <button class="btn btn-outline btn-sm"
                             aria-label="Config neu laden">
-                        🔄 Reload
+                        🔄 Neu laden
                     </button>
                 </div>
             </div>
 
             <!-- Debug output -->
             <div class="debug-panel" id="debugPanel" aria-live="polite"></div>
-        </aside>
+        </div>
 
         <!-- ═══ Preview ═══ -->
         <main class="main-preview" id="main-preview" tabindex="-1">
@@ -776,8 +782,10 @@
                 <div class="text">Laden Sie eine PDF-Datei, um zu beginnen</div>
                 <div class="hint">Ziehen Sie die Datei in den Upload-Bereich oder klicken Sie darauf</div>
             </div>
+            <p id="previewError" role="status" hidden></p>
             <div class="preview-paper" id="previewPaper" style="display:none;">
                 <canvas id="pdfCanvas" aria-label="PDF-Vorschau"></canvas>
+                <span id="placementStatus" class="sr-only" role="status"></span>
                 <div id="canvasGuide" aria-hidden="true" hidden></div>
             </div>
         </main>

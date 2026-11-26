@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const pdfSpecs = /(?:pdf-output|research[^/]*)\.spec\.ts$/;
 const appUrl = process.env.APP_URL || 'http://127.0.0.1:4174/pdf-editor/';
 
 export default defineConfig({
@@ -20,11 +21,17 @@ export default defineConfig({
     url: appUrl,
     reuseExistingServer: !process.env.CI,
   },
-  projects: [{
-    name: 'chromium',
-    use: {
-      ...devices['Desktop Chrome'],
-      launchOptions: { executablePath: process.env.CHROMIUM_PATH },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: { executablePath: process.env.CHROMIUM_PATH },
+      },
     },
-  }],
+    ...(process.env.PDF_BROWSER_MATRIX === '1' ? [
+      { name: 'firefox', testMatch: pdfSpecs, use: { ...devices['Desktop Firefox'] } },
+      { name: 'webkit', testMatch: pdfSpecs, use: { ...devices['Desktop Safari'] } },
+    ] : []),
+  ],
 });

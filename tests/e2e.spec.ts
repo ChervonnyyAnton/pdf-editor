@@ -279,7 +279,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
-    const applyBtn = page.locator('button:has-text("Text anwenden")');
+    const applyBtn = page.getByRole('button', { name: 'Text auf PDF anwenden' });
     await expect(applyBtn).toBeVisible();
   });
 
@@ -289,7 +289,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await clearToasts(page);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
-    await page.locator('button:has-text("Text anwenden")').click();
+    await page.getByRole('button', { name: 'Text auf PDF anwenden' }).click();
     await page.waitForTimeout(500);
     const warningToast = page.locator('#toast-container .toast.warning').first();
     await expect(warningToast).toBeVisible({ timeout: 5000 });
@@ -469,7 +469,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   // ═══════════════════════════════════════════════════════════
 
   test('12.1 — config editor toggles visibility', async ({ page }) => {
-    await page.locator('button:has-text("Config")').click();
+    await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
     await page.waitForTimeout(300);
     const editor = page.locator('#configEditor');
     const display = await editor.evaluate(el => window.getComputedStyle(el).display);
@@ -482,7 +482,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
 
   test('12.2 — invalid JSON save shows error toast', async ({ page }) => {
     await clearToasts(page);
-    await page.locator('button:has-text("Config")').click();
+    await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
     await page.waitForTimeout(300);
     const textarea = page.locator('#configTextarea');
     await textarea.clear();
@@ -598,7 +598,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('16.3 — config editor screenshot', async ({ page }) => {
-    await page.locator('button:has-text("Config")').click();
+    await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
     await page.waitForTimeout(300);
     await page.screenshot({
       path: 'test-results/pdf-editor/18-config-editor.png',

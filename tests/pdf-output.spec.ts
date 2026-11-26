@@ -50,7 +50,7 @@ test('renders original content and keeps edits across page changes, rotation and
   await expect.poll(() => pixel(0.5, 0.5)).toEqual([102, 102, 153, 255]);
 });
 
-test('exports Unicode text and the enabled disclaimer, and lets users undo the text', async ({ page }) => {
+test('exports Unicode text and the enabled disclaimer, and lets users undo the text', async ({ page }, testInfo) => {
   const source = await PDFDocument.create();
   source.addPage([320, 240]);
   const input = { name: 'blank.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await source.save()) };
@@ -99,6 +99,9 @@ test('exports Unicode text and the enabled disclaimer, and lets users undo the t
   }, bytes.toString('base64'));
   expect(extracted).toContain('Привет, Вена!');
   expect(extracted).toContain('NICHT VERWENDEN!');
+  if (process.env.APP_URL?.startsWith('https://')) {
+    await testInfo.attach('edited.pdf', { body: bytes, contentType: 'application/pdf' });
+  }
   await page.locator('#undoBtn').click();
   await expect(page.locator('#undoBtn')).toBeDisabled();
 });

@@ -1,13 +1,28 @@
 import { getDocument, GlobalWorkerOptions } from './assets/pdf.min.mjs';
 
 const assetUrl = file => new URL('./assets/' + file, import.meta.url).href;
-GlobalWorkerOptions.workerSrc = assetUrl('pdf.worker.min.mjs');
+let workerModule;
 
-const { PDFDocument, StandardFonts, degrees, rgb } = window.PDFLib;
+async function prepareWorker() {
+    // PDF.js permanently falls back to a failed import if its first worker
+    // request fails. Hand it a complete, local module and allow fetch retries.
+    workerModule ||= fetch(assetUrl('pdf.worker.min.mjs')).then(async response => {
+        if (!response.ok) throw new Error('PDF-Vorschau konnte nicht geladen werden');
+        const script = await response.blob();
+        return URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
+    }).catch(error => {
+        workerModule = undefined;
+        throw error;
+    });
+    GlobalWorkerOptions.workerSrc = await workerModule;
+}
+
+const { PDFArray, PDFDocument, PDFName, StandardFonts, breakTextIntoLines, degrees, rgb } = window.PDFLib;
 const byId = id => document.getElementById(id);
 const canvas = byId('pdfCanvas');
 const paper = byId('previewPaper');
 const guide = byId('canvasGuide');
+const previewError = byId('previewError');
 const preview = byId('main-preview');
 const fileInput = byId('fileInput');
 const uploadZone = byId('uploadZone');
@@ -38,6 +53,8 @@ let previewBytes;
 let view;
 let drag;
 let textPoint;
+let placementStart;
+let keyboardPoint;
 let debug = new URLSearchParams(location.search).get('debug') === 'true';
 let fontBytes;
 
@@ -182,13 +199,13 @@ function dispose(task) {
 function updateControls() {
     const loaded = Boolean(session);
     byId('exportBtn').disabled = !loaded || session.exporting || session.applyingText;
-    applyButton.disabled = !loaded || session.applyingText;
+    applyButton.disabled = !view || session.applyingText;
     byId('refreshBtn').disabled = !loaded;
     byId('resetBtn').disabled = !loaded;
     byId('undoBtn').disabled = !loaded || session.edits.length === 0;
     byId('cardPageNav').style.display = loaded ? 'block' : 'none';
     byId('noFileMessage').style.display = loaded ? 'none' : 'block';
-    paper.style.display = loaded ? 'inline-block' : 'none';
+    paper.style.display = loaded && previewError.hidden ? 'inline-block' : 'none';
     if (!loaded) return;
 
     const navigation = config.editor.page.navigation !== false;
@@ -228,6 +245,8 @@ async function loadFile(file) {
         if (!document.getPageCount()) throw new Error('Das PDF hat keine Seiten');
         if (request !== uploadVersion) return;
 
+        await prepareWorker();
+        if (request !== uploadVersion) return;
         task = uploadTask = openPDF(bytes);
         const source = await task.promise;
         await source.getPage(1);
@@ -268,6 +287,7 @@ function clearPreview() {
     previewBytes = undefined;
     view = undefined;
     delete canvas.dataset.page;
+    previewError.hidden = true;
     canvas.width = canvas.height = 1;
     canvas.removeAttribute('aria-busy');
     clearPlacement();
@@ -337,7 +357,6 @@ async function drawEdit(document, page, cache, edit) {
         page.drawText(edit.text, {
             ...edit.position,
             size: edit.size,
-            maxWidth: edit.maxWidth,
             lineHeight: edit.size * 1.2,
             font,
             color,
@@ -348,13 +367,13 @@ async function drawEdit(document, page, cache, edit) {
 
     const { start, end } = edit;
     if (edit.type === 'underline') {
-        page.drawLine({ start, end, color, thickness: 1.5 });
+        page.drawLine({ start, end, color, thickness: 1.5 / edit.unit });
         return;
     }
     if (edit.type === 'shape' && edit.shape === 'arrow') {
         const angle = Math.atan2(end.y - start.y, end.x - start.x);
-        const length = Math.min(10, Math.hypot(end.x - start.x, end.y - start.y) / 3);
-        const line = (from, to) => page.drawLine({ start: from, end: to, color, thickness: 2 });
+        const length = Math.min(10 / edit.unit, Math.hypot(end.x - start.x, end.y - start.y) / 3);
+        const line = (from, to) => page.drawLine({ start: from, end: to, color, thickness: 2 / edit.unit });
         line(start, end);
         for (const direction of [angle - Math.PI / 6, angle + Math.PI / 6]) {
             line({ x: end.x - length * Math.cos(direction), y: end.y - length * Math.sin(direction) }, end);
@@ -369,9 +388,9 @@ async function drawEdit(document, page, cache, edit) {
     if (edit.type === 'highlight') {
         page.drawRectangle({ x, y, width, height, color, opacity: edit.opacity });
     } else if (edit.shape === 'circle') {
-        page.drawEllipse({ x: x + width / 2, y: y + height / 2, xScale: width / 2, yScale: height / 2, borderColor: color, borderWidth: 2 });
+        page.drawEllipse({ x: x + width / 2, y: y + height / 2, xScale: width / 2, yScale: height / 2, borderColor: color, borderWidth: 2 / edit.unit });
     } else {
-        page.drawRectangle({ x, y, width, height, borderColor: color, borderWidth: 2 });
+        page.drawRectangle({ x, y, width, height, borderColor: color, borderWidth: 2 / edit.unit });
     }
 }
 
@@ -386,9 +405,9 @@ async function drawDisclaimer(document, pages, source, rotations, cache, setting
         const viewport = original.getViewport({ scale: 1, rotation: angle });
         const width = viewport.width / unit;
         const height = viewport.height / unit;
-        const inset = Math.min(4, width / 12, height / 12);
+        const inset = Math.min(4 / unit, width / 12, height / 12);
         const maxWidth = width - 4 * inset;
-        const size = Math.min(settings.size, height / 5, maxWidth / Math.max(1, font.widthOfTextAtSize(text, 1)));
+        const size = Math.min(settings.size / unit, height / 5, maxWidth / Math.max(1, font.widthOfTextAtSize(text, 1)));
         const textHeight = font.heightAtSize(size, { descender: false });
         const bannerHeight = textHeight + inset * 2;
         const bottom = settings.bottom ? viewport.height - inset * unit : (inset + bannerHeight) * unit;
@@ -399,7 +418,7 @@ async function drawDisclaimer(document, pages, source, rotations, cache, setting
             height: bannerHeight,
             color: rgb(1, 1, 1),
             borderColor: color,
-            borderWidth: 0.8,
+            borderWidth: 0.8 / unit,
             opacity: settings.opacity,
             rotate
         });
@@ -421,6 +440,13 @@ function getOutput(state) {
         const document = await PDFDocument.load(state.bytes, { updateMetadata: false });
         const pages = document.getPages();
         const cache = new Map();
+        // A PDF can share one indirect array of content streams across pages.
+        // pdf-lib appends drawing operators to that array, so detach it first.
+        const drawnPages = disclaimer.text ? pages : new Set(edits.map(edit => pages[edit.page]));
+        for (const page of drawnPages) {
+            const contents = page.node.Contents();
+            if (contents instanceof PDFArray) page.node.set(PDFName.Contents, contents.clone());
+        }
         for (const [index, rotation] of rotations) {
             const original = await state.source.getPage(index + 1);
             pages[index].setRotation(degrees((original.rotate + rotation) % 360));
@@ -453,6 +479,7 @@ async function renderPDFPreview() {
     clearPlacement();
     delete canvas.dataset.page;
     canvas.setAttribute('aria-busy', 'true');
+    updateControls();
 
     try {
         const bytes = await getOutput(state);
@@ -501,6 +528,7 @@ async function renderPDFPreview() {
         canvas.style.height = viewport.height + 'px';
         canvas.getContext('2d').drawImage(surface, 0, 0);
         canvas.dataset.page = String(pageIndex + 1);
+        previewError.hidden = true;
         view = { viewport, page: pageIndex, scale, unit: page.userUnit || 1 };
     } catch (error) {
         if (request !== renderVersion) return;
@@ -508,12 +536,15 @@ async function renderPDFPreview() {
             dispose(previewTask);
             previewTask = previewBytes = undefined;
         }
-        toast('Vorschau konnte nicht aktualisiert werden: ' + error.message, 'error');
+        previewError.textContent = 'Vorschau konnte nicht aktualisiert werden: ' + error.message;
+        previewError.hidden = false;
+        toast(previewError.textContent, 'error');
         log(error.message);
     } finally {
         if (request === renderVersion) {
             renderTask = undefined;
             canvas.removeAttribute('aria-busy');
+            updateControls();
         }
     }
 }
@@ -536,6 +567,8 @@ function selectTool(tool, announce = false) {
     const annotation = config.editor.annotations[tool];
     if (annotation) byId('annotationColor').value = colorValue(annotation.defaultColor, '#000000');
     paper.className = 'preview-paper tool-' + tool;
+    canvas.tabIndex = tool === 'select' ? -1 : 0;
+    canvas.setAttribute('aria-describedby', tool === 'text' ? 'textPlacementHelp' : 'annotationPlacementHelp');
     if (announce) log('Werkzeug: ' + tools[tool]);
 }
 
@@ -560,7 +593,10 @@ function clearPlacement() {
     if (drag && canvas.hasPointerCapture(drag.pointer)) canvas.releasePointerCapture(drag.pointer);
     drag = undefined;
     textPoint = undefined;
+    placementStart = undefined;
+    keyboardPoint = undefined;
     guide.hidden = true;
+    byId('placementStatus').textContent = '';
 }
 
 function pointerPosition(event) {
@@ -590,9 +626,9 @@ canvas.addEventListener('pointerdown', event => {
         showGuide(position);
         return;
     }
-    drag = { position, pointer: event.pointerId };
+    drag = { position: placementStart || position, pointer: event.pointerId };
     canvas.setPointerCapture(event.pointerId);
-    showGuide(position, position);
+    showGuide(drag.position, position);
 });
 
 canvas.addEventListener('pointermove', event => {
@@ -604,31 +640,108 @@ canvas.addEventListener('pointerup', event => {
     const start = drag.position;
     const end = pointerPosition(event);
     clearPlacement();
-    const { viewport, page, scale } = view;
+    if (!placeAnnotation(start, end)) {
+        placementStart = start;
+        showGuide(start);
+    }
+});
+canvas.addEventListener('pointercancel', clearPlacement);
+
+function placeAnnotation(start, end) {
+    const { viewport, page, scale, unit } = view;
     const shape = byId('shapeType').value;
     const linear = currentTool === 'underline' || currentTool === 'shape' && shape === 'arrow';
     const dx = Math.abs(start.x - end.x);
     const dy = Math.abs(start.y - end.y);
     const tooShort = currentTool === 'underline' ? dx < 2 * scale : Math.hypot(dx, dy) < 2 * scale;
-    if (linear ? tooShort : Math.min(dx, dy) < 2 * scale) return;
+    if (linear ? tooShort : Math.min(dx, dy) < 2 * scale) return false;
 
     if (currentTool === 'underline') start.y = end.y = Math.max(start.y, end.y);
     const opacity = config.editor.annotations.highlight.opacity;
     session.edits.push({
-        type: currentTool, shape, page,
+        type: currentTool, shape, page, unit,
         color: byId('annotationColor').value,
         opacity: typeof opacity === 'number' ? Math.max(0, Math.min(1, opacity)) : 0.4,
         start: point(viewport, start.x, start.y),
         end: point(viewport, end.x, end.y)
     });
     updateDocument();
+    return true;
+}
+
+canvas.addEventListener('keydown', event => {
+    if (!view || currentTool === 'select') return;
+    const { width, height } = view.viewport;
+    const position = keyboardPoint || { x: width / 2, y: height / 2 };
+    const step = (event.shiftKey ? 10 : 1) * view.scale;
+    switch (event.key) {
+        case 'ArrowLeft': position.x = Math.max(0, position.x - step); break;
+        case 'ArrowRight': position.x = Math.min(width, position.x + step); break;
+        case 'ArrowUp': position.y = Math.max(0, position.y - step); break;
+        case 'ArrowDown': position.y = Math.min(height, position.y + step); break;
+        case 'Escape':
+            clearPlacement();
+            event.preventDefault();
+            return;
+        case 'Enter':
+        case ' ':
+            if (currentTool === 'text') {
+                textPoint = { ...position };
+                byId('textInput').focus();
+            } else if (!placementStart) {
+                placementStart = { ...position };
+            } else if (placeAnnotation(placementStart, { ...position })) {
+                event.preventDefault();
+                return;
+            }
+            break;
+        default: return;
+    }
+    event.preventDefault();
+    keyboardPoint = position;
+    showGuide(placementStart || position, placementStart ? position : undefined);
+    byId('placementStatus').textContent = Math.round(position.x / width * 100) + ' % von links, ' +
+        Math.round(position.y / height * 100) + ' % von oben' + (placementStart ? ', Endpunkt wählen' : '');
 });
-canvas.addEventListener('pointercancel', clearPlacement);
+
+function fitAnnotationText(text, font, size, width, above, below) {
+    const measure = line => font.widthOfTextAtSize(line, size);
+    const noSpace = () => new Error('Zu wenig Platz für den Text. Bitte eine andere Position oder kleinere Schrift wählen.');
+    const lines = [];
+    for (const paragraph of text.split('\n')) {
+        if (!paragraph) {
+            lines.push('');
+            continue;
+        }
+        for (const line of breakTextIntoLines(paragraph, [' '], width, measure)) {
+            if (measure(line) <= width) {
+                lines.push(line);
+                continue;
+            }
+            // pdf-lib leaves unbroken URLs and identifiers on one overflowing line.
+            let chunk = '';
+            for (const { segment } of new Intl.Segmenter().segment(line)) {
+                if (measure(segment) > width) throw noSpace();
+                if (chunk && measure(chunk + segment) > width) {
+                    lines.push(chunk);
+                    chunk = '';
+                }
+                chunk += segment;
+            }
+            lines.push(chunk);
+        }
+    }
+    const ascent = font.heightAtSize(size, { descender: false });
+    const descent = font.heightAtSize(size) - ascent;
+    if (ascent > above || (lines.length - 1) * size * 1.2 + descent > below) throw noSpace();
+    return lines.join('\n');
+}
 
 async function applyText() {
     const input = byId('textInput');
-    const text = cleanText(input.value.trim()).replace(/\r\n?/g, '\n').replaceAll('\t', '    ');
-    if (!text) {
+    const draft = input.value;
+    const text = draft.replace(/\r\n?/g, '\n').replaceAll('\t', '    ');
+    if (!text.trim()) {
         toast('Bitte Text eingeben', 'warning');
         return;
     }
@@ -637,7 +750,7 @@ async function applyText() {
     const { viewport, page, scale, unit } = view;
     const position = textPoint || { x: viewport.width / 4, y: viewport.height / 2 };
     const face = byId('textFont').value;
-    const size = parseInt(byId('textSize').value);
+    const size = parseInt(byId('textSize').value) / unit;
     const color = byId('textColor').value;
 
     if (state.applyingText) return;
@@ -645,15 +758,17 @@ async function applyText() {
     updateControls();
     try {
         const candidate = await PDFDocument.create();
-        await fontFor(candidate, new Map(), face, text);
+        const font = await fontFor(candidate, new Map(), face, text);
+        const units = scale * unit;
+        const wrapped = fitAnnotationText(text, font, size,
+            (viewport.width - position.x) / units, position.y / units, (viewport.height - position.y) / units);
         if (state !== session) return;
         state.edits.push({
-            type: 'text', page, text, color, face, size,
+            type: 'text', page, text: wrapped, color, face, size,
             angle: viewport.rotation,
-            maxWidth: Math.max(size, (viewport.width - position.x) / (scale * unit)),
             position: point(viewport, position.x, position.y)
         });
-        if (cleanText(input.value.trim()) === text) input.value = '';
+        if (input.value === draft) input.value = '';
         updateDocument();
         toast('Text hinzugefügt');
     } catch (error) {
