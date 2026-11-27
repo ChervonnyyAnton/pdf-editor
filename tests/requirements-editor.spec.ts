@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './test-fixtures';
 import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
 import fontkit from '@pdf-lib/fontkit';
 import { decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, rgb } from 'pdf-lib';
 
@@ -787,11 +788,11 @@ test('exports visual bidi order and attached marks on a rotated crop', async ({ 
   });
   await page.locator('#zoomSelect').selectOption('1');
   const entries = [
-    { text: 'A שָׁלוֹם 123', dir: 'ltr', x: 20, y: 25 },
-    { text: 'אב(((גד))) 42 A', dir: 'rtl', x: 20, y: 53 },
-    { text: 'A אב سلام 42 B', dir: 'ltr', x: 20, y: 81 },
-    { text: 'A \u2067שלום 42\u2069 B', dir: 'ltr', x: 20, y: 109 },
-    { text: 'A (OK) \u202eXYZ\u202c B', dir: 'ltr', x: 20, y: 137 },
+    { text: 'A שָׁלוֹם 123', x: 20, y: 25 },
+    { text: 'אב(((גד))) 42 A', x: 20, y: 53 },
+    { text: 'A אב سلام 42 B', x: 20, y: 81 },
+    { text: 'A \u2067שלום 42\u2069 B', x: 20, y: 109 },
+    { text: 'A (OK) \u202eXYZ\u202c B', x: 20, y: 137 },
   ];
   const wrapped = { text: 'ABCDEFGH שָׁלוֹם 123 X\nplain', x: 112, y: 158 };
   const banner = 'A שָׁלוֹם 123';
@@ -823,35 +824,28 @@ test('exports visual bidi order and attached marks on a rotated crop', async ({ 
   expect(header.slice(1).map(Number)).toEqual([800, 880]);
   const actual = raster.subarray(header[0].length);
   const rows = [...entries,
-    { text: 'ABCDEFGH', dir: 'ltr', x: wrapped.x, y: wrapped.y },
-    { text: 'שָׁלוֹם 123 X', dir: 'ltr', x: wrapped.x, y: wrapped.y + 16.8 },
-    { text: 'plain', dir: 'ltr', x: wrapped.x, y: wrapped.y + 33.6 },
-    { text: banner, dir: 'ltr', x: 100, y: 212, center: true },
+    { text: 'ABCDEFGH', y: wrapped.y },
+    { text: 'שָׁלוֹם 123 X', y: wrapped.y + 16.8 },
+    { text: 'plain', y: wrapped.y + 33.6 },
+    { text: banner, y: 212 },
   ];
-  const reference = await page.evaluate(async (rows: { text: string, dir: string, x: number, y: number, center?: boolean }[]) => {
-    const face = await new FontFace('Bidi reference', `url(${new URL('./assets/DejaVuSans.ttf', location.href)})`).load();
-    document.fonts.add(face);
-    const canvas = document.createElement('canvas');
-    canvas.width = 800;
-    canvas.height = 880;
-    const ctx = canvas.getContext('2d')!;
-    ctx.scale(4, 4);
-    ctx.font = '14px Bidi reference';
-    return rows.map(({ text, dir, x: left, y, center }) => {
-      ctx.clearRect(0, 0, 200, 220);
-      ctx.textAlign = center ? 'center' : 'left';
-      ctx.direction = dir as CanvasDirection;
-      ctx.fillText(text, left, y);
-      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      const ink = [];
-      for (let row = Math.floor((y - 18) * 4); row < (y + 7) * 4; row++) {
-        for (let x = 0; x < canvas.width; x++) if (pixels[(row * canvas.width + x) * 4 + 3] > 127) ink.push([x, row]);
-      }
-      return ink;
-    });
-  }, rows);
-  for (const [index, { text }] of rows.entries()) {
-    const expected = reference[index];
+  // Each reference strip is laid out independently by FriBidi/HarfBuzz.
+  // The browser under test supplies the PDF, so changes to its Canvas rasterizer
+  // cannot change the expected glyph shapes or positions.
+  const reference = gunzipSync(await readFile(new URL('./fixtures/bidi-reference.pgm.gz', import.meta.url)));
+  const stripHeight = 96;
+  const referenceBaseline = 72;
+  const referenceHeader = `P5\n800 ${rows.length * stripHeight}\n255\n`;
+  expect(reference.toString('ascii', 0, referenceHeader.length)).toBe(referenceHeader);
+  const referencePixels = reference.subarray(referenceHeader.length);
+  expect(referencePixels.length).toBe(rows.length * stripHeight * 800);
+  for (const [index, { text, y: baseline }] of rows.entries()) {
+    const expected = [];
+    for (let row = 0; row < stripHeight; row++) {
+      const y = Math.round(baseline * 4) + row - referenceBaseline;
+      const offset = (index * stripHeight + row) * 800;
+      for (let x = 0; x < 800; x++) if (referencePixels[offset + x] < 128) expected.push([x, y]);
+    }
     expect(expected.length).toBeGreaterThan(100);
     const similar = expected.filter(([x, y]) => {
       for (let dy = -2; dy <= 2; dy++) {
