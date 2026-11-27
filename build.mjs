@@ -3,6 +3,8 @@ import path from 'node:path';
 
 const output = '.pages/pdf-editor';
 const assets = [
+  ['bidi.min.mjs', 'bidi-js/dist/bidi.min.mjs'],
+  ['LICENSE-bidi-js', 'bidi-js/LICENSE.txt'],
   ['DejaVuSans.ttf', 'dejavu-fonts-ttf/ttf/DejaVuSans.ttf'],
   ['LICENSE-DejaVu', 'dejavu-fonts-ttf/LICENSE'],
   ['pdf-lib.min.js', 'pdf-lib/dist/pdf-lib.min.js'],

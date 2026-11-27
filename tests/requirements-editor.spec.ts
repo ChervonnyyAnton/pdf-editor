@@ -1,7 +1,8 @@
 import { test, expect, type Page } from './test-fixtures';
+import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import fontkit from '@pdf-lib/fontkit';
-import { decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, rgb } from 'pdf-lib';
+import { decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, rgb } from 'pdf-lib';
 
 // These acceptance flows perform several real file parses, exports and reloads.
 test.describe.configure({ timeout: 60000 });
@@ -771,4 +772,93 @@ test('download preserves the embedded source font and reproduces the edited prev
   }, bytes.toString('base64'));
   expect(result.ink).toBeGreaterThan(1000);
   expect(result.differences).toBe(0);
+});
+
+test('exports visual bidi order and attached marks on a rotated crop', async ({ page }, testInfo) => {
+  const doc = await PDFDocument.create();
+  const sheet = doc.addPage([320, 300]);
+  sheet.setCropBox(30, 35, 220, 200);
+  sheet.setRotation(degrees(90));
+  await open(page, { name: 'bidi.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) });
+  await configure(page, config => {
+    config.disclaimer.enabled = false;
+    config.disclaimer.pdf.fontSize = '14pt';
+    config.disclaimer.pdf.padding = '4pt';
+  });
+  await page.locator('#zoomSelect').selectOption('1');
+  const entries = [
+    { text: 'A שָׁלוֹם 123', dir: 'ltr', x: 20, y: 25 },
+    { text: 'אב(((גד))) 42 A', dir: 'rtl', x: 20, y: 53 },
+    { text: 'A אב سلام 42 B', dir: 'ltr', x: 20, y: 81 },
+    { text: 'A \u2067שלום 42\u2069 B', dir: 'ltr', x: 20, y: 109 },
+    { text: 'A (OK) \u202eXYZ\u202c B', dir: 'ltr', x: 20, y: 137 },
+  ];
+  const wrapped = { text: 'ABCDEFGH שָׁלוֹם 123 X\nplain', x: 112, y: 158 };
+  const banner = 'A שָׁלוֹם 123';
+  await page.locator('[data-tool=text]').click();
+  await page.locator('#textSize').selectOption('14pt');
+  for (const { text, x, y } of [...entries, wrapped]) {
+    await expect(canvas(page)).toHaveCSS('width', '200px');
+    await expect(canvas(page)).toHaveAttribute('data-page', '1');
+    await canvas(page).click({ position: { x, y } });
+    await page.locator('#textInput').fill(text);
+    await button(page, 'Text auf PDF anwenden').click();
+    await expect(page.locator('#textInput')).toHaveValue('');
+  }
+  await page.locator('#disclaimerText').fill(banner);
+  await page.locator('#disclaimerPosition').selectOption('bottom');
+  await page.locator('#disclaimerColor').fill('#000000');
+  await page.locator('#disclaimerCheckbox').check();
+
+  const { bytes } = await download(page);
+  const rendered = await PDFDocument.load(bytes);
+  const actualText = [...streams(rendered, 0).matchAll(/\/ActualText <([\dA-F]+)>/g)]
+    .map(([, hex]) => PDFHexString.of(hex).decodeText());
+  expect(actualText).toEqual([...entries.map(entry => entry.text), 'ABCDEFGH ', 'שָׁלוֹם 123 X', banner]);
+
+  const path = testInfo.outputPath('bidi.pdf');
+  await writeFile(path, bytes);
+  const raster = execFileSync('pdftoppm', ['-singlefile', '-cropbox', '-gray', '-r', '288', path]);
+  const header = /^P5\s+(\d+)\s+(\d+)\s+255\n/.exec(raster.toString('latin1', 0, 40))!;
+  expect(header.slice(1).map(Number)).toEqual([800, 880]);
+  const actual = raster.subarray(header[0].length);
+  const rows = [...entries,
+    { text: 'ABCDEFGH', dir: 'ltr', x: wrapped.x, y: wrapped.y },
+    { text: 'שָׁלוֹם 123 X', dir: 'ltr', x: wrapped.x, y: wrapped.y + 16.8 },
+    { text: 'plain', dir: 'ltr', x: wrapped.x, y: wrapped.y + 33.6 },
+    { text: banner, dir: 'ltr', x: 100, y: 212, center: true },
+  ];
+  const reference = await page.evaluate(async (rows: { text: string, dir: string, x: number, y: number, center?: boolean }[]) => {
+    const face = await new FontFace('Bidi reference', `url(${new URL('./assets/DejaVuSans.ttf', location.href)})`).load();
+    document.fonts.add(face);
+    const canvas = document.createElement('canvas');
+    canvas.width = 800;
+    canvas.height = 880;
+    const ctx = canvas.getContext('2d')!;
+    ctx.scale(4, 4);
+    ctx.font = '14px Bidi reference';
+    return rows.map(({ text, dir, x: left, y, center }) => {
+      ctx.clearRect(0, 0, 200, 220);
+      ctx.textAlign = center ? 'center' : 'left';
+      ctx.direction = dir as CanvasDirection;
+      ctx.fillText(text, left, y);
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const ink = [];
+      for (let row = Math.floor((y - 18) * 4); row < (y + 7) * 4; row++) {
+        for (let x = 0; x < canvas.width; x++) if (pixels[(row * canvas.width + x) * 4 + 3] > 127) ink.push([x, row]);
+      }
+      return ink;
+    });
+  }, rows);
+  for (const [index, { text }] of rows.entries()) {
+    const expected = reference[index];
+    expect(expected.length).toBeGreaterThan(100);
+    const similar = expected.filter(([x, y]) => {
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) if (actual[(y + dy) * 800 + x + dx] < 128) return true;
+      }
+      return false;
+    }).length;
+    expect(similar / expected.length, text).toBeGreaterThan(.93);
+  }
 });

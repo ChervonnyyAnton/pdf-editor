@@ -1,4 +1,5 @@
-import { getDocument, GlobalWorkerOptions } from './assets/pdf.min.mjs';
+import { getDocument, GlobalWorkerOptions, OPS } from './assets/pdf.min.mjs';
+import bidiFactory from './assets/bidi.min.mjs';
 
 const assetUrl = file => new URL('./assets/' + file, import.meta.url).href;
 let workerModule;
@@ -17,7 +18,14 @@ async function prepareWorker() {
     GlobalWorkerOptions.workerSrc = await workerModule;
 }
 
-const { PDFArray, PDFDocument, PDFName, StandardFonts, breakTextIntoLines, degrees, isStandardFont, rgb } = window.PDFLib;
+const { PDFArray, PDFDict, PDFDocument, PDFName, StandardFonts, breakTextIntoLines, degrees, isStandardFont, rgb } = window.PDFLib;
+const { PDFHexString, PDFOperator, beginText, concatTransformationMatrix, endMarkedContent, endText,
+    popGraphicsState, pushGraphicsState, setFillingRgbColor, setFontAndSize, setTextMatrix, showText } = window.PDFLib;
+const bidi = bidiFactory();
+const bidiText = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Nko}\p{Bidi_Control}]/u;
+const bidiControls = /\p{Bidi_Control}/gu;
+const bidiScripts = /\p{Script_Extensions=Arabic}[\p{Script_Extensions=Arabic}\p{Join_Control}]*|\p{Script_Extensions=Hebrew}+|\p{Script_Extensions=Nko}[\p{Script_Extensions=Nko}\p{Join_Control}]*|[^\p{Script_Extensions=Arabic}\p{Script_Extensions=Hebrew}\p{Script_Extensions=Nko}]+/gu;
+const unicodeFonts = new WeakMap();
 const byId = id => document.getElementById(id);
 const canvas = byId('pdfCanvas');
 const paper = byId('previewPaper');
@@ -221,6 +229,43 @@ function fileSize(bytes) {
     return (bytes / 1024 ** 2).toFixed(1) + ' MB';
 }
 
+const signatureValue = PDFName.of('V');
+const byteRange = PDFName.of('ByteRange');
+const signaturePermissions = ['DocMDP', 'UR', 'UR3'].map(name => PDFName.of(name));
+
+function documentSignatures(document) {
+    // /V is inheritable. Locate its actual owner, including a nonterminal form
+    // field, without requiring every unrelated field in an imported PDF to parse.
+    const fields = document.context.enumerateIndirectObjects().flatMap(([, object]) => {
+        const value = object instanceof PDFDict ? object.lookup(signatureValue) : undefined;
+        return value instanceof PDFDict && value.has(byteRange) ? [object] : [];
+    });
+    const permissions = document.catalog.lookup(PDFName.of('Perms'));
+    const keys = permissions instanceof PDFDict ? signaturePermissions.filter(key => permissions.has(key)) : [];
+    return { fields, permissions, keys };
+}
+
+function clearSignatures(document) {
+    const { fields, permissions, keys } = documentSignatures(document);
+    for (const field of fields) {
+        document.context.delete(field.get(signatureValue));
+        field.delete(signatureValue);
+    }
+    const widgets = new Set(fields);
+    for (const widget of widgets) {
+        widget.delete(PDFName.of('AP'));
+        const kids = widget.lookup(PDFName.of('Kids'));
+        if (kids instanceof PDFArray) for (const [index] of kids.asArray().entries()) {
+            const child = kids.lookup(index);
+            if (child instanceof PDFDict) widgets.add(child);
+        }
+    }
+    for (const key of keys) {
+        document.context.delete(permissions.get(key));
+        permissions.delete(key);
+    }
+}
+
 async function loadFile(file) {
     const request = ++uploadVersion;
     dispose(uploadTask);
@@ -243,6 +288,7 @@ async function loadFile(file) {
         if (request !== uploadVersion) return;
         const document = await PDFDocument.load(bytes, { updateMetadata: false });
         if (!document.getPageCount()) throw new Error('Das PDF hat keine Seiten');
+        const { fields, keys } = documentSignatures(document);
         if (request !== uploadVersion) return;
 
         await prepareWorker();
@@ -254,7 +300,7 @@ async function loadFile(file) {
         uploadTask = undefined;
         clearPreview();
         dispose(session?.task);
-        session = { bytes, name: file.name, source, task, edits: [], rotations: new Map() };
+        session = { bytes, name: file.name, source, task, signed: Boolean(fields.length + keys.length), edits: [], rotations: new Map() };
         currentPage = 0;
         byId('textInput').value = '';
         selectTool('select');
@@ -350,19 +396,36 @@ async function fontFor(document, cache, face, text) {
         font = await document.embedFont(fonts[face][1]);
         cache.set(face, font);
     }
-    const supported = font => {
+    const supported = (font, content) => {
         const codepoints = new Set(font.getCharacterSet());
-        return Array.from(text).every(char => char === '\n' || codepoints.has(char.codePointAt(0)));
+        return Array.from(content).every(char => char === '\n' || codepoints.has(char.codePointAt(0)));
     };
-    if (supported(font)) return font;
+    if (supported(font, text)) return font;
 
     let unicode = cache.get('unicode');
     if (!unicode) {
-        document.registerFontkit(window.fontkit);
-        unicode = await document.embedFont(await loadFont(), { subset: true });
+        const bytes = await loadFont();
+        const source = window.fontkit.create(bytes);
+        const adapted = Object.create(source);
+        let glyphRun;
+        // Use pdf-lib's normal subset encoder for runs we shaped with an explicit direction.
+        adapted.layout = (text, features) => glyphRun || source.layout(text, features);
+        document.registerFontkit({ create: () => adapted });
+        unicode = await document.embedFont(bytes, { subset: true });
+        unicodeFonts.set(unicode, {
+            source,
+            encode(run) {
+                glyphRun = run;
+                try {
+                    return unicode.encodeText('').asString();
+                } finally {
+                    glyphRun = undefined;
+                }
+            }
+        });
         cache.set('unicode', unicode);
     }
-    if (!supported(unicode)) throw new Error('Einige Zeichen sind in der PDF-Schrift nicht verfügbar.');
+    if (!supported(unicode, text.replace(bidiControls, ''))) throw new Error('Einige Zeichen sind in der PDF-Schrift nicht verfügbar.');
     return unicode;
 }
 
@@ -374,6 +437,92 @@ function drawnTextWidth(font, text, size) {
     return width;
 }
 
+function shapeBidiLine(font, paragraph, embedding, start, length) {
+    const end = start + length - 1;
+    const visual = Array.from({ length }, (_, index) => start + index);
+    for (const [first, last] of bidi.getReorderSegments(paragraph, embedding, start, end)) {
+        let left = first - start;
+        let right = last - start;
+        while (left < right) {
+            [visual[left], visual[right]] = [visual[right], visual[left]];
+            left++;
+            right--;
+        }
+    }
+    const mirrored = bidi.getMirroredCharactersMap(paragraph, embedding.levels, start, end);
+    const glyphs = [];
+    const positions = [];
+    for (let cursor = 0; cursor < visual.length;) {
+        const first = visual[cursor++];
+        const rtl = embedding.levels[first] % 2;
+        const step = 1 - 2 * rtl;
+        let last = first;
+        while (visual[cursor] === last + step && embedding.levels[visual[cursor]] % 2 === rtl) {
+            last = visual[cursor++];
+        }
+        const offset = Math.min(first, last);
+        const text = paragraph.slice(offset, Math.max(first, last) + 1)
+            .replace(/\p{Bidi_Mirrored}/gu, (char, index) => mirrored.get(offset + index) ?? char)
+            .replace(bidiControls, '');
+        // A direction run can contain multiple scripts, each with its own OpenType rules.
+        const parts = Array.from(text.matchAll(bidiScripts), ([part]) => part);
+        if (rtl) parts.reverse();
+        for (const part of parts) {
+            const run = font.layout(part, undefined, undefined, undefined, rtl ? 'rtl' : 'ltr');
+            for (const glyph of run.glyphs) glyphs.push(glyph);
+            for (const position of run.positions) positions.push(position);
+        }
+    }
+    return { glyphs, positions };
+}
+
+function bidiLineWidth(font, paragraph, embedding, start, length, size) {
+    const { source } = unicodeFonts.get(font);
+    const run = shapeBidiLine(source, paragraph, embedding, start, length);
+    return run.positions.reduce((width, position) => width + position.xAdvance, 0) * size / source.unitsPerEm;
+}
+
+function fontAscent(font, size) {
+    const source = unicodeFonts.get(font)?.source;
+    // pdf-lib 1.17.1 subtracts the custom font's raw descent from a scaled height.
+    return source ? source.ascent * size / source.unitsPerEm : font.heightAtSize(size, { descender: false });
+}
+
+function drawBidiText(document, page, font, edit, color) {
+    const { source, encode } = unicodeFonts.get(font);
+    const fontKey = page.node.newFontDictionary(font.name, font.ref);
+    const angle = edit.angle * Math.PI / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const em = edit.size / source.unitsPerEm;
+    const { x: originX, y: originY } = edit.position;
+    for (const [index, line] of edit.lines.entries()) {
+        const y = -index * edit.size * 1.2;
+        if (!line.embedding) {
+            page.drawText(line.text, {
+                x: originX - sin * y, y: originY + cos * y,
+                size: edit.size, font, color, rotate: degrees(edit.angle)
+            });
+            continue;
+        }
+        const run = shapeBidiLine(source, line.paragraph, line.embedding, line.start, line.text.length);
+        const encoded = encode(run);
+        // Keep the logical Unicode text available to PDF readers alongside its visual glyphs.
+        const properties = document.context.obj({ ActualText: PDFHexString.fromText(line.text) });
+        const operators = [pushGraphicsState(),
+            concatTransformationMatrix(cos, sin, -sin, cos, originX, originY),
+            PDFOperator.of('BDC', [PDFName.of('Span'), properties]), beginText(),
+            setFillingRgbColor(color.red, color.green, color.blue), setFontAndSize(fontKey, edit.size)];
+        let x = 0;
+        for (const [i, position] of run.positions.entries()) {
+            operators.push(setTextMatrix(1, 0, 0, 1, (x + position.xOffset) * em, y + position.yOffset * em),
+                showText(PDFHexString.of(encoded.slice(i * 4, i * 4 + 4))));
+            x += position.xAdvance;
+        }
+        page.pushOperators(...operators, endText(), endMarkedContent(), popGraphicsState());
+    }
+}
+
 function point(viewport, x, y) {
     const [pdfX, pdfY] = viewport.convertToPdfPoint(x, y);
     return { x: pdfX, y: pdfY };
@@ -383,6 +532,10 @@ async function drawEdit(document, page, cache, edit) {
     const color = pdfColor(edit.color);
     if (edit.type === 'text') {
         const font = await fontFor(document, cache, edit.face, edit.text);
+        if (edit.lines.some(line => line.embedding)) {
+            drawBidiText(document, page, font, edit, color);
+            return;
+        }
         page.drawText(edit.text, {
             ...edit.position,
             size: edit.size,
@@ -423,31 +576,97 @@ async function drawEdit(document, page, cache, edit) {
     }
 }
 
+const creatorBannerKey = PDFName.of('PDFCreatorBanner');
+
+async function creatorBannerRectangle(page, original, legacyCreator) {
+    const marked = page.node.lookup(creatorBannerKey);
+    const coordinates = marked instanceof PDFArray ? marked.asArray().map(Number) : [];
+    if (coordinates.length === 4 && coordinates.every(Number.isFinite)) return coordinates;
+    if (!legacyCreator) return;
+
+    // Older Creator files used a stroked rectangle 5 mm from each side and
+    // 2 mm from the occupied vertical edge, with no page dictionary entry.
+    const { x, y, width, height } = page.getMediaBox();
+    const side = 5 * pointsPerUnit.mm;
+    const edge = 2 * pointsPerUnit.mm;
+    const near = (actual, expected) => Math.abs(actual - expected) < 0.05;
+    const { fnArray, argsArray } = await original.getOperatorList();
+    for (const [index, operation] of fnArray.entries()) {
+        if (operation !== OPS.constructPath) continue;
+        const [paint, paths, bounds] = argsArray[index];
+        if (paint !== OPS.stroke || paths?.[0]?.length !== 13 || !bounds) continue;
+        const [left, bottom, right, top] = bounds;
+        if (near(left, x + side) && near(right, x + width - side) && top - bottom <= height / 3 &&
+            (near(top, y + height - edge) || near(bottom, y + edge))) return bounds;
+    }
+}
+
+function bannerLayout(viewport, unit, font, settings, textWidth, sourceBanner) {
+    const width = viewport.width / unit;
+    const height = viewport.height / unit;
+    const inset = Math.min(4 / unit, width / 12, height / 12);
+    const full = { left: inset, right: width - inset, top: inset, bottom: height - inset };
+    function fit(slot, atBottom) {
+        const available = slot.right - slot.left;
+        const capacity = slot.bottom - slot.top;
+        const bannerWidth = Math.min(available, settings.widthPoints > 0
+            ? settings.widthPoints / unit
+            : available * settings.widthFraction);
+        const padding = Math.min(settings.padding / unit, bannerWidth / 4, height / 12, capacity / 4);
+        const size = Math.min(settings.size / unit, height / 5,
+            (bannerWidth - 2 * padding) / Math.max(1, textWidth),
+            (capacity - 2 * padding) / font.heightAtSize(1));
+        const ascent = fontAscent(font, size);
+        const textOffset = Math.max(padding, font.heightAtSize(size) - ascent);
+        const bannerHeight = ascent + padding + textOffset;
+        const bottom = atBottom ? slot.bottom : slot.top + bannerHeight;
+        const center = (slot.left + slot.right) / 2;
+        return { left: center - bannerWidth / 2, center, bottom, bannerWidth, bannerHeight, textOffset, size };
+    }
+    const preferred = fit(full, settings.bottom);
+    if (!sourceBanner) return preferred;
+    const [x1, y1] = viewport.convertToViewportPoint(sourceBanner[0], sourceBanner[1]);
+    const [x2, y2] = viewport.convertToViewportPoint(sourceBanner[2], sourceBanner[3]);
+    const occupied = { left: Math.min(x1, x2) / unit, right: Math.max(x1, x2) / unit,
+        top: Math.min(y1, y2) / unit, bottom: Math.max(y1, y2) / unit };
+    const gap = 1 / unit;
+    const overlaps = layout => layout.left < occupied.right + gap && layout.left + layout.bannerWidth > occupied.left - gap &&
+        layout.bottom - layout.bannerHeight < occupied.bottom + gap && layout.bottom > occupied.top - gap;
+    if (!overlaps(preferred)) return preferred;
+    const opposite = fit(full, !settings.bottom);
+    if (!overlaps(opposite)) return opposite;
+
+    const free = [
+        { ...full, right: occupied.left - gap },
+        { ...full, left: occupied.right + gap },
+        { ...full, bottom: occupied.top - gap },
+        { ...full, top: occupied.bottom + gap }
+    ].filter(slot => slot.left < slot.right && slot.top < slot.bottom)
+        .map(slot => fit(slot, settings.bottom)).sort((a, b) => b.size - a.size);
+    if (!free.length) throw new Error('Kein Platz für einen weiteren Testhinweis auf dieser Seite');
+    return free[0];
+}
+
 async function drawDisclaimer(document, pages, source, rotations, cache, settings) {
     const text = cleanText(settings.text);
     const font = await fontFor(document, cache, 'helvetica', text);
     const color = pdfColor(settings.color);
+    const embedding = bidiText.test(text) && bidi.getEmbeddingLevels(text);
+    const textWidth = embedding ? bidiLineWidth(font, text, embedding, 0, text.length, 1) : drawnTextWidth(font, text, 1);
+    const info = document.context.lookup(document.context.trailerInfo.Info);
+    const producer = info instanceof PDFDict ? info.lookup(PDFName.of('Producer')) : undefined;
+    const legacyCreator = producer?.decodeText?.().startsWith('jsPDF ') === true;
     for (const [index, page] of pages.entries()) {
         const original = await source.getPage(index + 1);
         const angle = (original.rotate + (rotations.get(index) || 0)) % 360;
         const unit = original.userUnit;
         const viewport = original.getViewport({ scale: 1, rotation: angle });
-        const width = viewport.width / unit;
-        const height = viewport.height / unit;
-        const inset = Math.min(4 / unit, width / 12, height / 12);
-        const available = width - 2 * inset;
-        const bannerWidth = Math.min(available, settings.widthPoints > 0
-            ? settings.widthPoints / unit
-            : available * settings.widthFraction);
-        const padding = Math.min(settings.padding / unit, bannerWidth / 4, height / 12);
-        const textWidth = drawnTextWidth(font, text, 1);
-        const size = Math.min(settings.size / unit, height / 5, (bannerWidth - 2 * padding) / Math.max(1, textWidth));
-        const textHeight = font.heightAtSize(size, { descender: false });
-        const bannerHeight = textHeight + padding * 2;
-        const bottom = settings.bottom ? viewport.height - inset * unit : (inset + bannerHeight) * unit;
+        const sourceBanner = await creatorBannerRectangle(page, original, legacyCreator);
+        const { left, center, bottom, bannerWidth, bannerHeight, textOffset, size } =
+            bannerLayout(viewport, unit, font, settings, textWidth, sourceBanner);
         const rotate = degrees(angle);
         page.drawRectangle({
-            ...point(viewport, (width - bannerWidth) * unit / 2, bottom),
+            ...point(viewport, left * unit, bottom * unit),
             width: bannerWidth,
             height: bannerHeight,
             color: settings.background,
@@ -456,10 +675,14 @@ async function drawDisclaimer(document, pages, source, rotations, cache, setting
             opacity: settings.opacity,
             rotate
         });
-        page.drawText(text, {
-            ...point(viewport, (width - textWidth * size) * unit / 2, bottom - padding * unit),
-            size, color, font, rotate
-        });
+        const position = point(viewport, (center - textWidth * size / 2) * unit, (bottom - textOffset) * unit);
+        if (embedding) {
+            drawBidiText(document, page, font, {
+                lines: [{ text, paragraph: text, embedding, start: 0 }], position, size, angle
+            }, color);
+        } else {
+            page.drawText(text, { ...position, size, color, font, rotate });
+        }
     }
 }
 
@@ -487,6 +710,7 @@ function getOutput(state) {
         }
         for (const edit of edits) await drawEdit(document, pages[edit.page], cache, edit);
         if (disclaimer.text) await drawDisclaimer(document, pages, state.source, rotations, cache, disclaimer);
+        if (state.signed) clearSignatures(document);
         return document.save({ updateFieldAppearances: false });
     })();
     state.output = output;
@@ -745,38 +969,48 @@ function fitAnnotationText(text, font, size, width, above, below) {
     const lines = [];
     for (const paragraph of text.split('\n')) {
         if (!paragraph) {
-            lines.push('');
+            lines.push({ text: '' });
             continue;
         }
+        const embedding = bidiText.test(paragraph) && bidi.getEmbeddingLevels(paragraph);
+        let start = 0;
+        const append = text => {
+            lines.push({ text, paragraph, embedding, start });
+            start += text.length;
+        };
+        const measureAt = (text, offset = start) => {
+            if (!embedding) return measure(text);
+            return bidiLineWidth(font, paragraph, embedding, offset, text.length, size);
+        };
         for (const line of breakTextIntoLines(paragraph, [' '], width, measure)) {
-            if (measure(line) <= width) {
-                lines.push(line);
+            if (measureAt(line) <= width) {
+                append(line);
                 continue;
             }
             // pdf-lib leaves unbroken URLs and identifiers on one overflowing line.
             let chunk = '';
             for (const { segment } of new Intl.Segmenter().segment(line)) {
-                if (measure(segment) > width) throw noSpace();
-                if (chunk && measure(chunk + segment) > width) {
-                    lines.push(chunk);
+                if (measureAt(segment, start + chunk.length) > width) throw noSpace();
+                if (chunk && measureAt(chunk + segment) > width) {
+                    append(chunk);
                     chunk = '';
                 }
                 chunk += segment;
             }
-            lines.push(chunk);
+            append(chunk);
         }
     }
-    const ascent = font.heightAtSize(size, { descender: false });
+    const ascent = fontAscent(font, size);
     const descent = font.heightAtSize(size) - ascent;
     if (ascent > above || (lines.length - 1) * size * 1.2 + descent > below) throw noSpace();
-    return lines.join('\n');
+    return lines;
 }
 
 async function applyText() {
     const input = byId('textInput');
     const draft = input.value;
     const text = draft.replace(/\r\n?/g, '\n').replaceAll('\t', '    ');
-    if (!text.trim()) {
+    if (!text.replace(bidiControls, '').trim()) {
         toast('Bitte Text eingeben', 'warning');
         return;
     }
@@ -795,11 +1029,11 @@ async function applyText() {
         const candidate = await PDFDocument.create();
         const font = await fontFor(candidate, new Map(), face, text);
         const units = scale * unit;
-        const wrapped = fitAnnotationText(text, font, size,
+        const lines = fitAnnotationText(text, font, size,
             (viewport.width - position.x) / units, position.y / units, (viewport.height - position.y) / units);
         if (state !== session) return;
         state.edits.push({
-            type: 'text', page, text: wrapped, color, face, size,
+            type: 'text', page, text: lines.map(line => line.text).join('\n'), lines, color, face, size,
             angle: viewport.rotation,
             position: point(viewport, position.x, position.y)
         });
@@ -826,6 +1060,9 @@ async function exportPDF() {
     try {
         const bytes = await getOutput(state);
         if (state !== session) return;
+        if (state.signed && bytes !== state.bytes && !window.confirm(
+            'Die Änderungen machen die digitale Signatur ungültig. Die Signatur wird aus der bearbeiteten Kopie entfernt. Kopie ohne Signatur herunterladen?'
+        )) return;
         const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
         const link = document.createElement('a');
         link.href = url;
