@@ -7,11 +7,13 @@
 ## 🚀 Schnellstart
 
 1. **Öffne die App** — [GitHub Pages](https://chervonnyyanton.github.io/pdf-editor/) oder lokal mit `npm run serve`
-2. **PDF hochladen** — Drag & Drop oder Datei auswählen
+2. **PDF öffnen** — Drag & Drop oder Datei auswählen
 3. **Bearbeiten** — Text hinzufügen, Anmerkungen einfügen
 4. **Disclaimer aktivieren** — Checkbox (empfohlen für Tests)
 5. **Vorschau prüfen** — Alle Änderungen sichtbar
-6. **PDF herunterladen** — Bearbeiten speichern
+6. **PDF herunterladen** — Die aktuelle Fassung lokal speichern
+
+Für einen bytegenauen Export des Originals lass die Seiten unverändert und deaktiviere das Disclaimer-Overlay. Bei signierten PDFs fragt Editor vor dem Download einer bearbeiteten Kopie ohne digitale Signaturen nach.
 
 ---
 
@@ -21,18 +23,19 @@ Die Konfiguration ist auf der Seite eingebettet und kann direkt editiert werden:
 
 1. Klicke auf **"⚙️ Konfiguration bearbeiten"** in der Sidebar
 2. Das Konfigurations-Editor-Fenster öffnet sich
-3. Ändere Editier-Optionen, Anmerkungen, Export-Einstellungen
+3. Ändere die Einstellungen für Text, Anmerkungen oder den Disclaimer.
 4. Klicke auf **"✅ Konfiguration speichern"**
 5. Validierung prüft das JSON
 6. UI aktualisiert sich automatisch
 
-### Beispiel: Neue Schriftart hinzufügen
+### Beispiel: Schriftart und Schriftgröße voreinstellen
 
 ```json
 {
   "editor": {
     "text": {
-      "fonts": ["helvetica", "times", "courier", "zapfdingbats"]
+      "defaultFont": "times",
+      "defaultSize": "12pt"
     }
   }
 }
@@ -58,11 +61,11 @@ Die Konfiguration ist auf der Seite eingebettet und kann direkt editiert werden:
 
 ### Text hinzufügen
 
-1. Wähle **"Text hinzufügen"** aus der Toolbar
+1. Wähle **„Text“** aus der Werkzeugleiste.
 2. Klicke an die gewünschte Position auf dem PDF
 3. Gib den Text ein
 4. Wähle Schriftart, Größe, Farbe
-5. Text wird am Klickpunkt platziert
+5. Klicke auf **„Text auf PDF anwenden“**, um den Text am gewählten Punkt einzufügen.
 
 **Konfigurierbar:**
 - Schriftarten: helvetica (Default), times, courier
@@ -83,8 +86,9 @@ Die Konfiguration ist auf der Seite eingebettet und kann direkt editiert werden:
 
 - **Aktivieren:** Checkbox in der Sidebar
 - **Position:** Oben oder unten auf jeder Seite
-- **Text:** Konfigurierbar in config.json
-- **Stil:** Roter Banner, 9pt, halbtransparent
+- **Text:** Direkt in der Seitenleiste oder über die Konfiguration änderbar.
+- **Stil:** Farbe, Größe, Hintergrund und Deckkraft stehen in `disclaimer.pdf`.
+- **Platzierung:** Belegt ein Creator-Disclaimer die gewünschte Stelle, sucht Editor freien Platz auf der Seite.
 
 ---
 
@@ -96,10 +100,10 @@ Die Konfiguration ist auf der Seite eingebettet und kann direkt editiert werden:
 3. Seiten-Navigation erscheint
 
 ### Datei-Auswahl
-1. Klicke auf **"PDF auswählen"**
+1. Klicke auf das Feld **„PDF hierher ziehen oder klicken“**.
 2. Dateiauswahl-Dialog öffnet sich
 3. Nur `.pdf` Dateien erlaubt
-4. Dateigröße: Max. 50MB (Browser-abhängig)
+4. Dateigröße bis 50 MiB.
 
 ---
 
@@ -133,28 +137,20 @@ Alle Änderungen verwerfen:
 
 | Screen-Größe | Verhalten |
 |--------------|-----------|
-| > 1024px | Sidebar links, Vorschau rechts |
-| 768px–1024px | Sidebar oben, Vorschau unten |
-| < 768px | Vollbild-Layout, Scrollen |
+| Über 900 CSS px | Seitenleiste und Vorschau lassen sich getrennt scrollen. |
+| Bis 900 CSS px | Die Seitenleiste steht über der Vorschau. |
 
 ---
 
 ## 🛡️ Fehlerbehandlung
 
-Mehrschichtiges Fehlerbehandlungs-System:
-
-1. **`safe()` Wrapper** — Fängt Errors in jeder kritischen Funktion
-2. **Globale Error-Listener** — Fängt alle unhandled errors
-3. **Toast-Benachrichtigungen** — Benutzerfreundliche Fehlermeldungen
-4. **Debug-Panel** — Detaillierte Error-Logs
-
-Fehler führen **niemals** zum Crash der App.
+Editor zeigt Fehler beim Öffnen, Bearbeiten oder Exportieren als Benachrichtigung an. Bei Fehlern der Vorschau erscheint die Meldung im Vorschaubereich. Im Debug-Modus lassen sich einige Fehlerdetails im Protokoll nachlesen.
 
 ---
 
 ## 💾 Speicherung
 
-- **localStorage** — Konfiguration wird automatisch gespeichert
+- **localStorage** — Die Schaltfläche zum Speichern übernimmt die Konfiguration für spätere Sitzungen.
 - **Kein Server** — Alle Daten bleiben lokal
 - **Kein Upload** — PDF bleibt im Browser
 
@@ -167,13 +163,10 @@ Fehler führen **niemals** zum Crash der App.
 - ✅ Anmerkungen einfügen (Highlight, Underline, Formen)
 - ✅ Disclaimer overlay
 - ✅ Seiten drehen
-- ✅ Mehrere PDFs zusammenführen (in Entwicklung)
 
 ### Was der Editor NICHT kann:
 - ❌ Vorhandenen Text löschen/editieren (pdf-lib Limitierung)
 - ❌ Bilder entfernen (nur überdecken)
-- ❌ Metadaten ändern (in Entwicklung)
-- ❌ PDF komprimieren (in Entwicklung)
 
 ---
 

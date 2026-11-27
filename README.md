@@ -57,14 +57,16 @@ Bearbeitung bestehender PDF-Dokumente. Text hinzufügen, Anmerkungen einfügen, 
 ## 📁 Datei-Struktur
 
 ```
-apps/pdf-editor/
+pdf-editor/
 ├── index.html              # Benutzeroberfläche
+├── editor.mjs              # PDF-Anzeige, Bearbeitung und Export
+├── build.mjs               # Statische Website für GitHub Pages
 ├── config.json             # Beispiel-Konfiguration
 ├── config-schema.json      # JSON Schema für Validierung
 ├── README.md               # Dokumentation
 ├── HOWTO.md                # Anleitung
 ├── R&R-CYCLE-RULES.md      # R&R Regeln
-└── .gitignore              # Ignoriert lokale Config
+└── .gitignore              # Ignoriert Build- und Testergebnisse
 ```
 
 ## ✏️ Editier-Funktionen
@@ -117,17 +119,13 @@ apps/pdf-editor/
     "annotations": {
       "highlight": { "enabled": true, "defaultColor": "#ffff00" },
       "underline": { "enabled": true },
-      "comment": { "enabled": true }
+      "shape": { "enabled": true, "types": ["rect", "circle", "arrow"] }
     },
     "page": {
       "navigation": true,
       "zoom": true,
       "rotation": true
     }
-  },
-  "export": {
-    "pdfLib": { "version": "1.17.1", "cdn": "https://..." },
-    "includeFormFields": true
   }
 }
 ```
@@ -144,12 +142,16 @@ npm run serve
 Die App läuft unter [http://127.0.0.1:4174/pdf-editor/](http://127.0.0.1:4174/pdf-editor/).
 `npm run build` erzeugt die statische Website in `.pages/pdf-editor/`. In GitHub unter **Settings → Pages → Source** wird **GitHub Actions** als Quelle verwendet. Der Workflow testet die gebaute Website unter dem Projektpfad, veröffentlicht sie nach einem erfolgreichen Lauf auf `main` und prüft den PDF-Download auf der Pages-URL.
 
+Für die PDF-Tests muss Poppler (`pdftotext`, `pdftoppm` und `pdfsig`) installiert sein.
+
 ```sh
 npx playwright install chromium
 npm test
 ```
 
 Die GitHub-Workflows prüfen den PDF-Export auch mit Firefox und WebKit. Lokal lässt sich diese Prüfung nach `npx playwright install firefox webkit` mit `PDF_BROWSER_MATRIX=1 npm test` ergänzen.
+
+[Vollständiger Prüfablauf und Berichte](docs/test-evidence.md)
 
 ## 🔐 Sicherheit
 
