@@ -4,6 +4,10 @@ PDF Editor opens existing PDFs in your browser. You can add text and annotations
 
 [Open PDF Editor](https://chervonnyyanton.github.io/pdf-editor/) · [User guide](HOWTO.md) · [Browser agent workflow](llms.txt)
 
+## CLI and MCP
+
+Use the bundled browser engine from a terminal or a local MCP client. [Install PDF Editor CLI and MCP](local/README.md)
+
 ## Run locally
 
 You need Node.js 24 and Python 3.

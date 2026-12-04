@@ -8,7 +8,8 @@
     "build": "node build.mjs",
     "test": "playwright test",
     "serve": "npm run build && python3 -m http.server 4174 --bind 127.0.0.1 --directory .pages",
-    "verify:evidence": "node tests/verify-evidence.mjs"
+    "verify:evidence": "node tests/verify-evidence.mjs",
+    "test:local": "node local/test-installed.mjs"
   },
   "license": "ISC",
   "type": "module",

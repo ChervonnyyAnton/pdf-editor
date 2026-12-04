@@ -5,3 +5,5 @@ reports/
 *.pdf
 
 .pages/
+local/app/
+*.tgz

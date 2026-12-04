@@ -1,0 +1,36 @@
+name: Local package
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installed-package:
+    name: Installed CLI and MCP (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            local/package-lock.json
+      - run: npm ci --omit=optional
+      - run: npm pack ./local --pack-destination "$RUNNER_TEMP"
+        shell: bash
+      - run: npm run test:local -- "$RUNNER_TEMP/pdf-editor-local-2.1.0.tgz"
+        shell: bash
+        env:
+          PDF_EDITOR_BROWSER_WITH_DEPS: ${{ runner.os == 'Linux' && '1' || '0' }}

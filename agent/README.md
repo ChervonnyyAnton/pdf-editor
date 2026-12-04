@@ -21,3 +21,5 @@ node agent/edit-pdf.mjs input.pdf output.pdf "Internal note"
 The example opens Chromium, turns off the default disclaimer, and waits for page one. The optional third argument places text in the center of the page. Choose a new output path. If a signed PDF requires confirmation, the example cancels the download and displays the prompt.
 
 `APP_URL` can point to a trusted instance of the editor. `CHROMIUM_PATH` can point to an existing Chromium executable. Verify the app address before selecting a local PDF.
+
+To edit PDFs from a local MCP client or terminal, use the [PDF Editor CLI and MCP package](../local/README.md).

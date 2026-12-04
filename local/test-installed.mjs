@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream } from 'pdf-lib';
+
+const tarball = process.argv[2] && path.resolve(process.argv[2]);
+if (!tarball || !process.env.npm_execpath) throw new Error('Usage: npm run test:local -- /path/to/pdf-editor-local-2.1.0.tgz');
+const temporary = await mkdtemp(path.join(os.tmpdir(), 'pdf-editor-installed-'));
+const npm = (...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], { cwd: temporary, encoding: 'utf8' });
+
+try {
+    npm('install', '--ignore-scripts', '--no-audit', '--no-fund', tarball);
+    const installed = path.join(temporary, 'node_modules', 'pdf-editor-local');
+    const bin = path.join(installed, 'bin', 'pdf-editor.mjs');
+    const shim = process.platform === 'win32' ? 'pdf-editor.cmd' : 'pdf-editor';
+    await access(path.join(temporary, 'node_modules', '.bin', shim));
+    assert.equal(npm('exec', '--offline', '--', 'pdf-editor', '--version').trim(), '2.1.0');
+    const run = (...args) => execFileSync(process.execPath, [bin, ...args], { cwd: temporary, encoding: 'utf8', timeout: 120_000 });
+    const json = (...args) => JSON.parse(run(...args));
+    const config = json('config');
+    assert.equal(json('config', '--schema').title, 'PDF Editor Configuration Schema');
+    if (process.env.PDF_EDITOR_SKIP_BROWSER_INSTALL !== '1') {
+        const flags = process.env.PDF_EDITOR_BROWSER_WITH_DEPS === '1' ? ['--with-deps'] : [];
+        execFileSync(process.execPath, [bin, 'install-browser', ...flags], { cwd: temporary, stdio: 'inherit', timeout: 360_000 });
+    }
+
+    const { startSite } = await import(pathToFileURL(path.join(installed, 'lib', 'site.mjs')).href);
+    const site = await startSite();
+    try {
+        assert.equal(new URL(site.url).hostname, '127.0.0.1');
+        assert.equal((await fetch(site.url)).status, 200);
+        assert.equal((await fetch(new URL('assets/pdf.worker.min.mjs', site.url), { method: 'HEAD' })).status, 200);
+        for (const url of ['config.json', 'asset/../../package.json', 'assets/%2e%2e/package.json', 'source.pdf', '/C:/Windows/win.ini', '/etc/passwd']) {
+            assert.equal((await fetch(new URL(url, site.url))).status, 404, url);
+        }
+        assert.equal((await fetch(site.url, { method: 'POST' })).status, 405);
+    } finally { await site.close(); }
+
+    const source = path.join(temporary, 'source.pdf');
+    const document = await PDFDocument.create();
+    document.addPage([600, 760]).drawText('Original page one', { x: 12, y: 715 });
+    document.addPage([400, 600]).drawText('Original page two', { x: 12, y: 540 });
+    const bytes = Buffer.from(await document.save());
+    await writeFile(source, bytes);
+    const inspected = json('inspect', source);
+    assert.deepEqual(inspected.pageSizes, [
+        { page: 1, widthPoints: 600, heightPoints: 760, rotation: 0 },
+        { page: 2, widthPoints: 400, heightPoints: 600, rotation: 0 },
+    ]);
+    const unchanged = path.join(temporary, 'unchanged.pdf');
+    json('edit', source, unchanged, '--disclaimer', 'off');
+    assert.deepEqual(await readFile(unchanged), bytes);
+    assert.throws(() => run('edit', source, unchanged), /Output already exists/);
+    assert.deepEqual(await readFile(unchanged), bytes);
+
+    const operations = [
+        { type: 'text', page: 1, at: [0.2, 0.25], text: 'CLI sample: Grüß dich', size: 12, color: '#222222' },
+        { type: 'highlight', from: [0.1, 0.39], to: [0.35, 0.43] },
+        { type: 'underline', from: [0.1, 0.50], to: [0.33, 0.50] },
+        { type: 'rectangle', from: [0.45, 0.45], to: [0.72, 0.56] },
+        { type: 'ellipse', from: [0.1, 0.66], to: [0.32, 0.8] },
+        { type: 'arrow', from: [0.45, 0.68], to: [0.71, 0.78] },
+        { type: 'text', page: 1, at: [0.1, 0.92], text: 'Undo this line' },
+        { type: 'undo' },
+        { type: 'rotate', page: 2, degrees: 90 },
+    ];
+    const cliOutput = path.join(temporary, 'cli.pdf');
+    const plan = path.join(temporary, 'operations.json');
+    const settings = path.join(temporary, 'settings.json');
+    config.disclaimer.text = 'Shared renderer test';
+    await writeFile(plan, JSON.stringify(operations));
+    await writeFile(settings, JSON.stringify(config));
+    assert.deepEqual(json('edit', source, cliOutput, '--operations', plan, '--config', settings), {
+        output: cliOutput, pages: 2, operations: operations.length,
+    });
+    const editedBytes = await readFile(cliOutput);
+    const edited = await PDFDocument.load(editedBytes);
+    assert.equal(edited.getPage(1).getRotation().angle, 90);
+    const first = edited.getPage(0);
+    const contents = first.node.Contents();
+    assert.ok(contents instanceof PDFArray);
+    assert.ok(contents.size() >= 2);
+    const added = edited.context.lookup(contents.get(contents.size() - 1), PDFRawStream);
+    const operators = Buffer.from(decodePDFRawStream(added).decode()).toString('latin1');
+    assert.match(operators, / l\nh\nS\n/, 'overlay includes a closed stroked rectangle');
+    assert.match(operators, /\bc\b/, 'overlay includes the ellipse curves');
+    assert.equal([...operators.matchAll(/\bBT\b/g)].length, 2, 'overlay includes added text and disclaimer, omitting undone text');
+    assert.equal(json('inspect', cliOutput).pageSizes[1].rotation, 90);
+
+    const requireInstalled = createRequire(bin);
+    const sdk = async suffix => import(pathToFileURL(requireInstalled.resolve(`@modelcontextprotocol/sdk/${suffix}`)).href);
+    const { Client } = await sdk('client/index.js');
+    const { StdioClientTransport } = await sdk('client/stdio.js');
+    const client = new Client({ name: 'pdf-editor-installed-test', version: '1.0.0' });
+    const env = Object.fromEntries(['PLAYWRIGHT_BROWSERS_PATH', 'PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS', 'LD_LIBRARY_PATH']
+        .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]]));
+    const transport = new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'], cwd: temporary, env });
+    await client.connect(transport);
+    try {
+        const { tools } = await client.listTools();
+        assert.deepEqual(tools.map(tool => tool.name).sort(), ['pdf_editor_config', 'pdf_editor_edit', 'pdf_editor_inspect']);
+        const inspection = await client.callTool({ name: 'pdf_editor_inspect', arguments: { input: source } });
+        assert.ok(!inspection.isError, inspection.content[0]?.text);
+        assert.deepEqual(inspection.structuredContent, inspected);
+        const schema = await client.callTool({ name: 'pdf_editor_config', arguments: { schema: true } });
+        assert.ok(!schema.isError, schema.content[0]?.text);
+        assert.equal(schema.structuredContent.title, 'PDF Editor Configuration Schema');
+        const mcpOutput = path.join(temporary, 'mcp.pdf');
+        const result = await client.callTool({ name: 'pdf_editor_edit', arguments: { input: source, output: mcpOutput, operations, config } });
+        assert.ok(!result.isError, result.content[0]?.text);
+        assert.deepEqual(await readFile(mcpOutput), editedBytes, 'CLI and MCP export identical PDFs');
+        const failed = await client.callTool({ name: 'pdf_editor_edit', arguments: { input: source, output: mcpOutput } });
+        assert.equal(failed.isError, true);
+        assert.match(failed.content[0].text, /Output already exists/);
+        const cancelledOutput = path.join(temporary, 'cancelled.pdf');
+        const controller = new AbortController();
+        const cancelled = client.callTool({ name: 'pdf_editor_edit', arguments: {
+            input: source, output: cancelledOutput,
+            operations: Array.from({ length: 60 }, () => ({ type: 'rotate', degrees: 90 })),
+        } }, undefined, { signal: controller.signal });
+        const rejected = assert.rejects(cancelled, /abort|cancel/i);
+        await delay(100);
+        controller.abort();
+        await rejected;
+        await client.callTool({ name: 'pdf_editor_config', arguments: {} });
+        await assert.rejects(access(cancelledOutput), { code: 'ENOENT' });
+    } finally { await client.close(); }
+
+    const signed = path.join(temporary, 'signed.pdf');
+    const signedOutput = path.join(temporary, 'signed-edited.pdf');
+    await writeFile(signed, Buffer.from(await readFile(new URL('../tests/fixtures/signed.pdf.base64', import.meta.url), 'utf8'), 'base64'));
+    assert.throws(() => run('edit', signed, signedOutput), /signature will be removed/i);
+    await assert.rejects(access(signedOutput), { code: 'ENOENT' });
+    json('edit', signed, signedOutput, '--allow-remove-signatures');
+    assert.notDeepEqual(await readFile(signedOutput), await readFile(signed));
+    console.log('Installed PDF Editor CLI and MCP passed local asset isolation, settings, edits, byte parity, and signature consent.');
+} finally { await rm(temporary, { recursive: true, force: true }); }
