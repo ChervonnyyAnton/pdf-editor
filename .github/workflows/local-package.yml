@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested npm package as a GitHub Release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,9 +33,64 @@ jobs:
             package-lock.json
             local/package-lock.json
       - run: npm ci --omit=optional
-      - run: npm pack ./local --pack-destination "$RUNNER_TEMP"
+      - run: |
+          mkdir -p "$RUNNER_TEMP/package-release"
+          npm pack ./local --pack-destination "$RUNNER_TEMP/package-release"
         shell: bash
-      - run: npm run test:local -- "$RUNNER_TEMP/pdf-editor-local-2.1.0.tgz"
+      - run: npm run test:local -- "$RUNNER_TEMP"/package-release/pdf-editor-local-*.tgz
         shell: bash
         env:
           PDF_EDITOR_BROWSER_WITH_DEPS: ${{ runner.os == 'Linux' && '1' || '0' }}
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux' && inputs.publish && github.ref == 'refs/heads/main'
+        with:
+          name: release-package
+          path: ${{ runner.temp }}/package-release/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish tested npm package
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: installed-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-local-package
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-package
+      - name: Publish and verify the release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(pdf-editor-local-*.tgz)
+          [[ "${#files[@]}" == 1 ]]
+          archive="${files[0]}"
+          [[ "$archive" =~ ^pdf-editor-local-([0-9]+\.[0-9]+\.[0-9]+)\.tgz$ ]]
+          version="${BASH_REMATCH[1]}"
+          tag="v$version"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$archive"
+          {
+            echo 'Install with Node.js 22 or later.'
+            echo
+            echo '```sh'
+            echo "npm install -g $url"
+            echo 'pdf-editor install-browser'
+            echo '```'
+            echo
+            echo 'For a standard stdio MCP client, run `pdf-editor mcp`.'
+            echo
+            echo "[Local CLI and MCP guide](https://github.com/$GITHUB_REPOSITORY/blob/$tag/local/README.md)"
+          } > release-notes.md
+          gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "PDF Editor CLI & MCP $version" \
+            --notes-file release-notes.md --latest
+          curl --retry 4 --retry-all-errors --fail --silent --show-error --location \
+            "$url" --output downloaded.tgz
+          cmp "$archive" downloaded.tgz
