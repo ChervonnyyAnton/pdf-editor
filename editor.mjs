@@ -1,4 +1,5 @@
 import { getDocument, GlobalWorkerOptions, OPS } from './assets/pdf.min.mjs';
+import validateConfig from './assets/validate-config.mjs';
 import bidiFactory from './assets/bidi.min.mjs';
 
 const assetUrl = file => new URL('./assets/' + file, import.meta.url).href;
@@ -8,7 +9,7 @@ async function prepareWorker() {
     // PDF.js permanently falls back to a failed import if its first worker
     // request fails. Hand it a complete, local module and allow fetch retries.
     workerModule ||= fetch(assetUrl('pdf.worker.min.mjs')).then(async response => {
-        if (!response.ok) throw new Error('PDF-Vorschau konnte nicht geladen werden');
+        if (!response.ok) throw new Error('Could not load the PDF preview');
         const script = await response.blob();
         return URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
     }).catch(error => {
@@ -35,7 +36,7 @@ const preview = byId('main-preview');
 const fileInput = byId('fileInput');
 const uploadZone = byId('uploadZone');
 const toolButtons = Array.from(document.querySelectorAll('[data-tool]'));
-const applyButton = document.querySelector('[aria-label="Text auf PDF anwenden"]');
+const applyButton = document.querySelector('[aria-label="Apply text to PDF"]');
 const defaultConfig = JSON.parse(byId('defaultConfig').textContent);
 const fonts = {
     helvetica: ['Helvetica', StandardFonts.Helvetica],
@@ -43,8 +44,8 @@ const fonts = {
     courier: ['Courier', StandardFonts.Courier]
 };
 const tools = {
-    select: 'Auswählen', text: 'Text', highlight: 'Markieren',
-    underline: 'Unterstreichen', shape: 'Form'
+    select: 'Select', text: 'Text', highlight: 'Highlight',
+    underline: 'Underline', shape: 'Shape'
 };
 
 let config = structuredClone(defaultConfig);
@@ -54,6 +55,7 @@ let currentTool = 'select';
 let zoom = '1';
 let uploadVersion = 0;
 let uploadTask;
+let loadingFile = false;
 let renderVersion = 0;
 let renderTask;
 let previewTask;
@@ -78,7 +80,7 @@ function toast(message, type = 'success') {
 function log(message) {
     if (!debug) return;
     const panel = byId('debugPanel');
-    panel.textContent = (panel.textContent + '\n' + new Date().toLocaleTimeString('de-AT') + ' ' + message).slice(-16000);
+    panel.textContent = (panel.textContent + '\n' + new Date().toLocaleTimeString('en') + ' ' + message).slice(-16000);
     panel.scrollTop = panel.scrollHeight;
 }
 
@@ -86,26 +88,29 @@ function setDebug() {
     byId('debugToggle').classList.toggle('active', debug);
     byId('debugToggle').setAttribute('aria-pressed', String(debug));
     byId('debugPanel').classList.toggle('visible', debug);
-    if (debug) log('Debug-Modus aktiviert');
+    if (debug) log('Debug mode enabled');
 }
 
-function parseConfig(raw) {
+function parseConfig(raw, validateSave = false) {
     const parsed = JSON.parse(raw);
     if (!parsed?.app || !parsed.editor || typeof parsed.disclaimer?.text !== 'string') {
-        throw new Error('Erforderliche Schlüssel fehlen: app, editor, disclaimer.text');
+        throw new Error('Required keys are missing: app, editor, disclaimer.text');
     }
     const defaults = structuredClone(defaultConfig);
     const supplied = parsed.editor;
     const text = { ...defaults.editor.text, ...supplied.text };
     if (!Array.isArray(text.fonts) || !text.fonts.length || !text.fonts.every(font => Object.hasOwn(fonts, font)) ||
         !Array.isArray(text.sizes) || !text.sizes.length || !text.sizes.every(size => /^\d{1,2}(pt)?$/.test(size) && parseInt(size) > 0)) {
-        throw new Error('Ungültige Schriftarten oder Schriftgrößen');
+        throw new Error('Invalid fonts or font sizes');
     }
     const annotations = Object.fromEntries(Object.entries(defaults.editor.annotations).map(([name, settings]) =>
         [name, { ...settings, ...supplied.annotations?.[name] }]));
     const shapeTypes = annotations.shape.types;
     if (!Array.isArray(shapeTypes) || !shapeTypes.length || !shapeTypes.every(type => ['rect', 'circle', 'arrow'].includes(type))) {
-        throw new Error('Ungültige Formen');
+        throw new Error('Invalid shapes');
+    }
+    if (validateSave && !validateConfig(parsed)) {
+        throw new Error('Invalid setting at ' + validateConfig.errors[0].instanceLocation);
     }
     return {
         ...parsed,
@@ -120,7 +125,7 @@ function loadConfig() {
         config = stored ? parseConfig(stored) : structuredClone(defaultConfig);
     } catch (error) {
         config = structuredClone(defaultConfig);
-        log('Gespeicherte Konfiguration wird ignoriert: ' + error.message);
+        log('Ignoring saved configuration: ' + error.message);
     }
 }
 
@@ -140,7 +145,7 @@ function applyConfig({ resetZoom = false } = {}) {
     addOptions(byId('textSize'), sizes.map(size => [size, size]), parseInt(text.defaultSize) + 'pt');
     byId('textColor').value = colorValue(text.defaultColor, '#000000');
 
-    const shapeLabels = { rect: 'Rechteck', circle: 'Ellipse', arrow: 'Pfeil' };
+    const shapeLabels = { rect: 'Rectangle', circle: 'Ellipse', arrow: 'Arrow' };
     addOptions(byId('shapeType'), config.editor.annotations.shape.types.map(type => [type, shapeLabels[type]]));
     for (const button of toolButtons) {
         const tool = button.dataset.tool;
@@ -150,7 +155,7 @@ function applyConfig({ resetZoom = false } = {}) {
     if (toolButtons.find(button => button.dataset.tool === currentTool)?.hidden) selectTool('select');
     byId('zoomSelect').disabled = config.editor.page.zoom === false;
 
-    if (resetZoom) {
+    if (resetZoom || byId('zoomSelect').disabled) {
         const select = byId('zoomSelect');
         const preferred = String(config.editor.page.defaultZoom);
         select.value = Array.from(select.options).some(option => option.value === preferred) ? preferred : '1';
@@ -176,16 +181,16 @@ function reloadConfig() {
 function saveConfig() {
     try {
         const raw = byId('configTextarea').value;
-        const nextConfig = parseConfig(raw);
+        const nextConfig = parseConfig(raw, true);
         localStorage.setItem('pdfEditorConfig', raw);
         config = nextConfig;
     } catch (error) {
-        toast('Konfiguration konnte nicht gespeichert werden: ' + error.message, 'error');
+        toast('Could not save configuration: ' + error.message, 'error');
         return;
     }
     applyConfig();
     updateDocument();
-    toast('Konfiguration gespeichert');
+    toast('Configuration saved');
 }
 
 function openPDF(bytes) {
@@ -209,7 +214,7 @@ function updateControls() {
     byId('exportBtn').disabled = !loaded || session.exporting || session.applyingText;
     applyButton.disabled = !view || session.applyingText;
     byId('refreshBtn').disabled = !loaded;
-    byId('resetBtn').disabled = !loaded;
+    byId('resetBtn').disabled = !loaded && !loadingFile;
     byId('undoBtn').disabled = !loaded || session.edits.length === 0;
     byId('cardPageNav').style.display = loaded ? 'block' : 'none';
     byId('noFileMessage').style.display = loaded ? 'none' : 'block';
@@ -217,10 +222,10 @@ function updateControls() {
     if (!loaded) return;
 
     const navigation = config.editor.page.navigation !== false;
-    byId('pageInfo').textContent = 'Seite ' + (currentPage + 1) + ' / ' + session.source.numPages;
-    document.querySelector('[aria-label="Vorherige Seite"]').disabled = !navigation || currentPage === 0;
-    document.querySelector('[aria-label="Nächste Seite"]').disabled = !navigation || currentPage === session.source.numPages - 1;
-    document.querySelector('[aria-label="Seite drehen"]').disabled = config.editor.page.rotation === false;
+    byId('pageInfo').textContent = 'Page ' + (currentPage + 1) + ' / ' + session.source.numPages;
+    document.querySelector('[aria-label="Previous page"]').disabled = !navigation || currentPage === 0;
+    document.querySelector('[aria-label="Next page"]').disabled = !navigation || currentPage === session.source.numPages - 1;
+    document.querySelector('[aria-label="Rotate page"]').disabled = config.editor.page.rotation === false || session.applyingText;
 }
 
 function fileSize(bytes) {
@@ -270,24 +275,28 @@ async function loadFile(file) {
     const request = ++uploadVersion;
     dispose(uploadTask);
     uploadTask = undefined;
+    loadingFile = false;
+    updateControls();
     const status = uploadZone.querySelector('.upload-text');
-    status.textContent = session ? 'PDF geladen: ' + session.name : 'PDF hierher ziehen oder klicken';
+    status.textContent = session ? 'PDF opened: ' + session.name : 'Drag a PDF here or click to choose a file';
     if (!file.name.toLowerCase().endsWith('.pdf')) {
-        toast('Nur PDF-Dateien erlaubt', 'error');
+        toast('Only PDF files are allowed', 'error');
         return;
     }
     if (file.size > 50 * 1024 ** 2 || file.size === 0) {
-        toast(file.size ? 'Datei zu groß (max. 50 MB)' : 'PDF konnte nicht geladen werden: Die Datei ist leer', 'error');
+        toast(file.size ? 'File is too large (up to 50 MiB)' : 'Could not open the PDF because the file is empty', 'error');
         return;
     }
 
-    status.textContent = 'PDF wird geladen…';
+    status.textContent = 'Opening PDF…';
+    loadingFile = true;
+    updateControls();
     let task;
     try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (request !== uploadVersion) return;
         const document = await PDFDocument.load(bytes, { updateMetadata: false });
-        if (!document.getPageCount()) throw new Error('Das PDF hat keine Seiten');
+        if (!document.getPageCount()) throw new Error('The PDF has no pages');
         const { fields, keys } = documentSignatures(document);
         if (request !== uploadVersion) return;
 
@@ -298,28 +307,31 @@ async function loadFile(file) {
         await source.getPage(1);
         if (request !== uploadVersion) return;
         uploadTask = undefined;
+        loadingFile = false;
         clearPreview();
         dispose(session?.task);
         session = { bytes, name: file.name, source, task, signed: Boolean(fields.length + keys.length), edits: [], rotations: new Map() };
         currentPage = 0;
         byId('textInput').value = '';
         selectTool('select');
-        status.textContent = 'PDF geladen: ' + file.name;
+        status.textContent = 'PDF opened: ' + file.name;
         uploadZone.classList.add('has-file');
         byId('fileName').textContent = file.name;
         byId('fileSize').textContent = ' (' + fileSize(file.size) + ')';
         byId('fileInfo').style.display = 'block';
         updateControls();
-        toast('PDF geladen: ' + file.name);
-        log('PDF geladen: ' + source.numPages + ' Seiten');
+        toast('PDF opened: ' + file.name);
+        log('PDF opened: page count ' + source.numPages);
         void renderPDFPreview();
     } catch (error) {
         if (request !== uploadVersion) return;
         dispose(task);
         uploadTask = undefined;
-        status.textContent = session ? 'PDF geladen: ' + session.name : 'PDF hierher ziehen oder klicken';
-        const hint = /encrypt|password/i.test(error.message) ? ': Passwortgeschützte PDF-Dateien werden nicht unterstützt' : '';
-        toast('PDF konnte nicht geladen werden' + hint, 'error');
+        loadingFile = false;
+        updateControls();
+        status.textContent = session ? 'PDF opened: ' + session.name : 'Drag a PDF here or click to choose a file';
+        const hint = /encrypt|password/i.test(error.message) ? ': Password-protected PDFs are unsupported' : '';
+        toast('Could not open the PDF' + hint, 'error');
         log(error.message);
     }
 }
@@ -381,7 +393,7 @@ function cleanText(text) {
 
 async function loadFont() {
     fontBytes ||= fetch(assetUrl('DejaVuSans.ttf')).then(response => {
-        if (!response.ok) throw new Error('PDF-Schrift konnte nicht geladen werden');
+        if (!response.ok) throw new Error('Could not load the PDF font');
         return response.arrayBuffer();
     }).catch(error => {
         fontBytes = undefined;
@@ -425,7 +437,7 @@ async function fontFor(document, cache, face, text) {
         });
         cache.set('unicode', unicode);
     }
-    if (!supported(unicode, text.replace(bidiControls, ''))) throw new Error('Einige Zeichen sind in der PDF-Schrift nicht verfügbar.');
+    if (!supported(unicode, text.replace(bidiControls, ''))) throw new Error('The PDF font does not contain some of the characters.');
     return unicode;
 }
 
@@ -528,6 +540,19 @@ function point(viewport, x, y) {
     return { x: pdfX, y: pdfY };
 }
 
+function viewportPoint(viewport, pdfPoint) {
+    const [x, y] = viewport.convertToViewportPoint(pdfPoint.x, pdfPoint.y);
+    return { x, y };
+}
+
+function arrowHead(start, end, maximumLength) {
+    const angle = Math.atan2(end.y - start.y, end.x - start.x);
+    const length = Math.min(maximumLength, Math.hypot(end.x - start.x, end.y - start.y) / 3);
+    return [angle - Math.PI / 6, angle + Math.PI / 6].map(direction => ({
+        x: end.x - length * Math.cos(direction), y: end.y - length * Math.sin(direction)
+    }));
+}
+
 async function drawEdit(document, page, cache, edit) {
     const color = pdfColor(edit.color);
     if (edit.type === 'text') {
@@ -553,13 +578,9 @@ async function drawEdit(document, page, cache, edit) {
         return;
     }
     if (edit.type === 'shape' && edit.shape === 'arrow') {
-        const angle = Math.atan2(end.y - start.y, end.x - start.x);
-        const length = Math.min(10 / edit.unit, Math.hypot(end.x - start.x, end.y - start.y) / 3);
         const line = (from, to) => page.drawLine({ start: from, end: to, color, thickness: 2 / edit.unit });
         line(start, end);
-        for (const direction of [angle - Math.PI / 6, angle + Math.PI / 6]) {
-            line({ x: end.x - length * Math.cos(direction), y: end.y - length * Math.sin(direction) }, end);
-        }
+        for (const tail of arrowHead(start, end, 10 / edit.unit)) line(tail, end);
         return;
     }
 
@@ -643,7 +664,7 @@ function bannerLayout(viewport, unit, font, settings, textWidth, sourceBanner) {
         { ...full, top: occupied.bottom + gap }
     ].filter(slot => slot.left < slot.right && slot.top < slot.bottom)
         .map(slot => fit(slot, settings.bottom)).sort((a, b) => b.size - a.size);
-    if (!free.length) throw new Error('Kein Platz für einen weiteren Testhinweis auf dieser Seite');
+    if (!free.length) throw new Error('There is no room for another disclaimer on this page');
     return free[0];
 }
 
@@ -727,14 +748,55 @@ function updateDocument() {
     void renderPDFPreview();
 }
 
-async function renderPDFPreview() {
+// Paint annotations against two contrasting backdrops. A transparent or blending
+// highlight can preserve underlying ink even when its isolated alpha is 255.
+async function annotationPaint(page, viewport) {
+    const annotations = await page.getAnnotations();
+    if (!annotations.length) return;
+    const scale = Math.min(1, 1024 / Math.max(viewport.width, viewport.height));
+    async function paint(background) {
+        const layer = document.createElement('canvas');
+        layer.width = Math.max(1, Math.ceil(viewport.width * scale));
+        layer.height = Math.max(1, Math.ceil(viewport.height * scale));
+        const context = layer.getContext('2d', { willReadFrequently: true });
+        let started = false;
+        await page.render({
+            canvas: layer, viewport, background,
+            transform: [layer.width / viewport.width, 0, 0, layer.height / viewport.height, 0, 0],
+            // PDF.js emits all annotation operators after the page content.
+            operationsFilter(index, operators) {
+                if (operators.fnArray[index] === OPS.beginAnnotation) started = true;
+                return started;
+            }
+        }).promise;
+        return context;
+    }
+    return Promise.all([paint('#000000'), paint('#ffffff')]);
+}
+
+function coveredByAnnotation(placement, x1, y1, x2, y2) {
+    const { paint, viewport } = placement;
+    if (!paint) return false;
+    const { width, height } = paint[0].canvas;
+    const left = Math.max(0, Math.min(width - 1, Math.floor(x1 * width / viewport.width)));
+    const top = Math.max(0, Math.min(height - 1, Math.floor(y1 * height / viewport.height)));
+    const right = Math.min(width, Math.ceil(x2 * width / viewport.width));
+    const bottom = Math.min(height, Math.ceil(y2 * height / viewport.height));
+    const [dark, light] = paint.map(context => context.getImageData(left, top,
+        Math.max(1, right - left), Math.max(1, bottom - top)).data);
+    return dark.every((value, index) => value === light[index]);
+}
+
+const coveredMessage = 'This placement is covered by an existing PDF annotation. Choose another position.';
+
+async function renderPDFPreview({ keepTextAnchor = false } = {}) {
     const state = session;
     if (!state) return;
     const request = ++renderVersion;
     const pageIndex = currentPage;
     renderTask?.cancel();
     view = undefined;
-    clearPlacement();
+    clearPlacement(undefined, keepTextAnchor);
     delete canvas.dataset.page;
     canvas.setAttribute('aria-busy', 'true');
     updateControls();
@@ -776,7 +838,7 @@ async function renderPDFPreview() {
             viewport,
             transform: [surface.width / viewport.width, 0, 0, surface.height / viewport.height, 0, 0]
         });
-        await renderTask.promise;
+        const [, paint] = await Promise.all([renderTask.promise, annotationPaint(page, viewport)]);
         if (request !== renderVersion) return;
 
         // Copy completed pixels once, so rapid navigation never draws a stale page.
@@ -787,14 +849,18 @@ async function renderPDFPreview() {
         canvas.getContext('2d').drawImage(surface, 0, 0);
         canvas.dataset.page = String(pageIndex + 1);
         previewError.hidden = true;
-        view = { viewport, page: pageIndex, scale, unit: page.userUnit };
+        view = { viewport, page: pageIndex, scale, unit: page.userUnit, paint };
+        if (textPoint) {
+            keyboardPoint = viewportPoint(viewport, textPoint);
+            showGuide(keyboardPoint);
+        }
     } catch (error) {
         if (request !== renderVersion) return;
         if (previewTask) {
             dispose(previewTask);
             previewTask = previewBytes = undefined;
         }
-        previewError.textContent = 'Vorschau konnte nicht aktualisiert werden: ' + error.message;
+        previewError.textContent = 'Could not refresh the preview: ' + error.message;
         previewError.hidden = false;
         toast(previewError.textContent, 'error');
         log(error.message);
@@ -809,7 +875,7 @@ async function renderPDFPreview() {
 
 function selectTool(tool, announce = false) {
     if (announce && !session) {
-        toast('Bitte zuerst eine PDF laden', 'warning');
+        toast('Open a PDF first', 'warning');
         return;
     }
     clearPlacement();
@@ -827,7 +893,7 @@ function selectTool(tool, announce = false) {
     paper.className = 'preview-paper tool-' + tool;
     canvas.tabIndex = tool === 'select' ? -1 : 0;
     canvas.setAttribute('aria-describedby', tool === 'text' ? 'textPlacementHelp' : 'annotationPlacementHelp');
-    if (announce) log('Werkzeug: ' + tools[tool]);
+    if (announce) log('Tool: ' + tools[tool]);
 }
 
 function navigate(delta) {
@@ -847,11 +913,11 @@ function rotatePage() {
     updateDocument();
 }
 
-function clearPlacement(event) {
+function clearPlacement(event, keepTextAnchor = false) {
     if (event && (!event.isPrimary || (drag && drag.pointer !== event.pointerId))) return;
     if (drag && canvas.hasPointerCapture(drag.pointer)) canvas.releasePointerCapture(drag.pointer);
     drag = undefined;
-    textPoint = undefined;
+    if (!keepTextAnchor) textPoint = undefined;
     placementStart = undefined;
     keyboardPoint = undefined;
     guide.hidden = true;
@@ -881,7 +947,7 @@ canvas.addEventListener('pointerdown', event => {
     if (!view || !event.isPrimary || event.button !== 0 || currentTool === 'select') return;
     const position = pointerPosition(event);
     if (currentTool === 'text') {
-        textPoint = position;
+        textPoint = point(view.viewport, position.x, position.y);
         showGuide(position);
         return;
     }
@@ -916,6 +982,17 @@ function placeAnnotation(start, end) {
     if (linear ? tooShort : Math.min(dx, dy) < 2 * scale) return false;
 
     if (currentTool === 'underline') start.y = end.y = Math.max(start.y, end.y);
+    const bounds = [start, end];
+    if (currentTool === 'shape' && shape === 'arrow') bounds.push(...arrowHead(start, end, 10 * scale));
+    const halfStroke = (currentTool === 'highlight' ? 0 : currentTool === 'underline' ? 0.75 : 1) * scale;
+    const xs = bounds.map(p => p.x);
+    const ys = bounds.map(p => p.y);
+    if (coveredByAnnotation(view, Math.min(...xs) - halfStroke, Math.min(...ys) - halfStroke,
+        Math.max(...xs) + halfStroke, Math.max(...ys) + halfStroke)) {
+        clearPlacement();
+        toast(coveredMessage, 'error');
+        return true;
+    }
     const opacity = config.editor.annotations.highlight.opacity;
     session.edits.push({
         type: currentTool, shape, page, unit,
@@ -945,7 +1022,7 @@ canvas.addEventListener('keydown', event => {
         case 'Enter':
         case ' ':
             if (currentTool === 'text') {
-                textPoint = { ...position };
+                textPoint = point(view.viewport, position.x, position.y);
                 byId('textInput').focus();
             } else if (!placementStart) {
                 placementStart = { ...position };
@@ -959,13 +1036,13 @@ canvas.addEventListener('keydown', event => {
     event.preventDefault();
     keyboardPoint = position;
     showGuide(placementStart || position, placementStart ? position : undefined);
-    byId('placementStatus').textContent = Math.round(position.x / width * 100) + ' % von links, ' +
-        Math.round(position.y / height * 100) + ' % von oben' + (placementStart ? ', Endpunkt wählen' : '');
+    byId('placementStatus').textContent = Math.round(position.x / width * 100) + '% from the left, ' +
+        Math.round(position.y / height * 100) + '% from the top' + (placementStart ? ', choose the end point' : '');
 });
 
 function fitAnnotationText(text, font, size, width, above, below) {
     const measure = line => drawnTextWidth(font, line, size);
-    const noSpace = () => new Error('Zu wenig Platz für den Text. Bitte eine andere Position oder kleinere Schrift wählen.');
+    const noSpace = () => new Error('There is not enough room for the text. Choose another position or a smaller font.');
     const lines = [];
     for (const paragraph of text.split('\n')) {
         if (!paragraph) {
@@ -1011,13 +1088,14 @@ async function applyText() {
     const draft = input.value;
     const text = draft.replace(/\r\n?/g, '\n').replaceAll('\t', '    ');
     if (!text.replace(bidiControls, '').trim()) {
-        toast('Bitte Text eingeben', 'warning');
+        toast('Enter text', 'warning');
         return;
     }
     if (!view) return;
     const state = session;
-    const { viewport, page, scale, unit } = view;
-    const position = textPoint || { x: viewport.width / 4, y: viewport.height / 2 };
+    const placement = view;
+    const { viewport, page, scale, unit } = placement;
+    const position = textPoint ? viewportPoint(viewport, textPoint) : { x: viewport.width / 4, y: viewport.height / 2 };
     const face = byId('textFont').value;
     const size = parseInt(byId('textSize').value) / unit;
     const color = byId('textColor').value;
@@ -1032,6 +1110,20 @@ async function applyText() {
         const lines = fitAnnotationText(text, font, size,
             (viewport.width - position.x) / units, position.y / units, (viewport.height - position.y) / units);
         if (state !== session) return;
+        if (placement.paint && lines.every((line, index) => {
+            if (!line.text.trim()) return true;
+            const visual = line.embedding ? bidi.getReorderedString(line.paragraph, line.embedding, line.start,
+                line.start + line.text.length - 1).slice(line.start, line.start + line.text.length) : line.text;
+            const leading = visual.slice(0, visual.length - visual.trimStart().length);
+            const trailing = visual.slice(visual.trimEnd().length);
+            const width = line.embedding
+                ? bidiLineWidth(font, line.paragraph, line.embedding, line.start, line.text.length, size)
+                : drawnTextWidth(font, line.text, size);
+            const left = position.x + drawnTextWidth(font, leading, size) * units;
+            const right = position.x + (width - drawnTextWidth(font, trailing, size)) * units;
+            const top = position.y + (index * 1.2 * size - fontAscent(font, size)) * units;
+            return coveredByAnnotation(placement, left, top, right, top + font.heightAtSize(size) * units);
+        })) throw new Error(coveredMessage);
         state.edits.push({
             type: 'text', page, text: lines.map(line => line.text).join('\n'), lines, color, face, size,
             angle: viewport.rotation,
@@ -1039,7 +1131,7 @@ async function applyText() {
         });
         if (input.value === draft) input.value = '';
         updateDocument();
-        toast('Text hinzugefügt');
+        toast('Text added');
     } catch (error) {
         if (state === session) toast(error.message, 'error');
     } finally {
@@ -1049,7 +1141,7 @@ async function applyText() {
 }
 
 function updateDisclaimerLabel() {
-    byId('disclaimerLabel').textContent = 'Disclaimer-Overlay aktivieren (' + byId('disclaimerText').value + ')';
+    byId('disclaimerLabel').textContent = 'Enable disclaimer (' + byId('disclaimerText').value + ')';
 }
 
 async function exportPDF() {
@@ -1058,20 +1150,25 @@ async function exportPDF() {
     state.exporting = true;
     updateControls();
     try {
-        const bytes = await getOutput(state);
+        const output = getOutput(state);
+        const bytes = await output;
         if (state !== session) return;
+        if (state.output !== output) {
+            toast('The PDF changed. Start the download again.', 'warning');
+            return;
+        }
         if (state.signed && bytes !== state.bytes && !window.confirm(
-            'Die Änderungen machen die digitale Signatur ungültig. Die Signatur wird aus der bearbeiteten Kopie entfernt. Kopie ohne Signatur herunterladen?'
+            'Editing invalidates the digital signature. The signature will be removed from the edited copy. Download the unsigned copy?'
         )) return;
         const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
         const link = document.createElement('a');
         link.href = url;
-        link.download = 'editiert_' + state.name.replace(/(?:\.pdf)+$/i, '').replace(/[<>:"/\\|?*]/g, '_').slice(0, 100) + '.pdf';
+        link.download = 'edited_' + state.name.replace(/(?:\.pdf)+$/i, '').replace(/[<>:"/\\|?*]/g, '_').slice(0, 100) + '.pdf';
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 30000);
-        toast('PDF erfolgreich heruntergeladen');
+        toast('PDF downloaded');
     } catch (error) {
-        if (state === session) toast('PDF-Export fehlgeschlagen: ' + error.message, 'error');
+        if (state === session) toast('PDF export failed: ' + error.message, 'error');
         log(error.message);
     } finally {
         state.exporting = false;
@@ -1083,6 +1180,7 @@ function resetEditor() {
     uploadVersion++;
     dispose(uploadTask);
     uploadTask = undefined;
+    loadingFile = false;
     clearPreview();
     dispose(session?.task);
     session = undefined;
@@ -1092,9 +1190,9 @@ function resetEditor() {
     fileInput.value = '';
     byId('textInput').value = '';
     uploadZone.classList.remove('has-file');
-    uploadZone.querySelector('.upload-text').textContent = 'PDF hierher ziehen oder klicken';
+    uploadZone.querySelector('.upload-text').textContent = 'Drag a PDF here or click to choose a file';
     byId('fileInfo').style.display = 'none';
-    toast('Editor zurückgesetzt');
+    toast('Editor reset');
 }
 
 uploadZone.addEventListener('click', () => fileInput.click());
@@ -1120,13 +1218,13 @@ fileInput.addEventListener('change', () => {
 });
 
 for (const [label, handler] of [
-    ['Vorherige Seite', () => navigate(-1)],
-    ['Nächste Seite', () => navigate(1)],
-    ['Seite drehen', rotatePage],
-    ['Text auf PDF anwenden', applyText],
-    ['Konfiguration bearbeiten', toggleConfig],
-    ['Konfiguration speichern', saveConfig],
-    ['Config neu laden', reloadConfig]
+    ['Previous page', () => navigate(-1)],
+    ['Next page', () => navigate(1)],
+    ['Rotate page', rotatePage],
+    ['Apply text to PDF', applyText],
+    ['Edit configuration', toggleConfig],
+    ['Save configuration', saveConfig],
+    ['Reload configuration', reloadConfig]
 ]) document.querySelector('[aria-label="' + label + '"]').addEventListener('click', handler);
 for (const button of toolButtons) button.addEventListener('click', () => selectTool(button.dataset.tool, true));
 for (const id of ['disclaimerCheckbox', 'disclaimerPosition', 'disclaimerColor', 'disclaimerText']) {
@@ -1138,7 +1236,7 @@ for (const id of ['disclaimerCheckbox', 'disclaimerPosition', 'disclaimerColor',
 byId('disclaimerText').addEventListener('input', updateDisclaimerLabel);
 byId('zoomSelect').addEventListener('change', event => {
     zoom = event.target.value;
-    void renderPDFPreview();
+    void renderPDFPreview({ keepTextAnchor: true });
 });
 byId('debugToggle').addEventListener('click', () => {
     debug = !debug;
@@ -1151,8 +1249,11 @@ byId('undoBtn').addEventListener('click', () => {
     session.edits.pop();
     updateDocument();
 });
+let previewWidth = preview.clientWidth;
 window.addEventListener('resize', () => {
-    if (zoom === 'fit-width') void renderPDFPreview();
+    const width = preview.clientWidth;
+    if (zoom === 'fit-width' && width !== previewWidth) void renderPDFPreview({ keepTextAnchor: true });
+    previewWidth = width;
 });
 
 loadConfig();

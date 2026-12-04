@@ -22,7 +22,7 @@ test('preserves a signed original and asks before downloading an edited unsigned
 
   await page.locator('[data-tool=text]').click();
   await page.locator('#textInput').fill('Unsigned copy edit');
-  await page.getByRole('button', { name: 'Text auf PDF anwenden' }).click();
+  await page.getByRole('button', { name: 'Apply text to PDF' }).click();
   await expect(page.locator('#textInput')).toHaveValue('');
   const downloads: string[] = [];
   page.on('download', item => downloads.push(item.suggestedFilename()));
@@ -34,7 +34,7 @@ test('preserves a signed original and asks before downloading an edited unsigned
     }),
     page.locator('#exportBtn').click(),
   ]);
-  expect(warning).toMatch(/Signatur.*entfernt/);
+  expect(warning).toMatch(/signature will be removed/);
   expect(downloads).toEqual([]);
   await expect(page.locator('#undoBtn')).toBeEnabled();
 
@@ -68,7 +68,7 @@ test('removes a document certification entry from the edited copy and keeps othe
   await page.locator('#fileInput').setInputFiles({ name: 'certified.pdf', mimeType: 'application/pdf', buffer: bytes });
   await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
   const confirmed = page.waitForEvent('dialog').then(async dialog => {
-    expect(dialog.message()).toContain('Signatur');
+    expect(dialog.message()).toContain('signature');
     await dialog.accept();
   });
   const [copy] = await Promise.all([download(page), confirmed]);

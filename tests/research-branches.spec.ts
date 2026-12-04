@@ -39,16 +39,17 @@ async function deliver(page: Page, label: string) {
 
 test('rejects an incomplete config and exports readable fallbacks for malformed style settings', async ({ page }) => {
   await start(page);
-  await controls(page, 'Konfiguration bearbeiten').click();
+  await controls(page, 'Edit configuration').click();
   const input = page.locator('#configTextarea');
   const config = JSON.parse(await input.inputValue());
   await input.fill('{"app":{}}');
-  await controls(page, 'Konfiguration speichern').click();
-  await expect(page.locator('.toast.error')).toContainText('Erforderliche Schlüssel fehlen');
-  await controls(page, 'Konfiguration bearbeiten').click();
+  await controls(page, 'Save configuration').click();
+  await expect(page.locator('.toast.error')).toContainText('Required keys are missing');
+  await controls(page, 'Edit configuration').click();
   await expect(input).toBeHidden();
-  await controls(page, 'Konfiguration bearbeiten').click();
+  await controls(page, 'Edit configuration').click();
   expect(JSON.parse(await input.inputValue())).toEqual(config);
+  config.editor.page.defaultZoom = 'legacy value';
   config.editor.text.defaultColor = 'broken';
   config.editor.annotations.highlight.opacity = 'broken';
   config.disclaimer.text = 'Style defaults';
@@ -56,8 +57,10 @@ test('rejects an incomplete config and exports readable fallbacks for malformed 
     fontSize: 'bad', opacity: null, bgColor: null, padding: 'bad',
     width: '9'.repeat(320) + 'in', color: 'bad'
   });
-  await input.fill(JSON.stringify(config));
-  await controls(page, 'Konfiguration speichern').click();
+  // Earlier versions stored malformed presentation values. Reload that legacy state.
+  await page.evaluate(value => localStorage.setItem('pdfEditorConfig', value), JSON.stringify(config));
+  await page.reload();
+  await expect(page.locator('#zoomSelect')).toHaveValue('1');
   await expect(page.locator('#textColor')).toHaveValue('#000000');
   await expect(page.locator('#disclaimerColor')).toHaveValue('#d32f2f');
   await ready(page, await pdf('units.pdf', 'Source', 0));
@@ -86,7 +89,7 @@ test('failed worker HTTP status allows the next file to open and missing file se
   await expect(page.locator('.toast')).toHaveCount(0);
   await page.route('**/pdf.worker.min.mjs', route => route.fulfill({ status: 503, body: 'Unavailable' }), { times: 1 });
   await page.locator('#fileInput').setInputFiles(file);
-  await expect(page.locator('#debugPanel')).toContainText('PDF-Vorschau konnte nicht geladen werden');
+  await expect(page.locator('#debugPanel')).toContainText('Could not load the PDF preview');
   await expect(page.locator('#noFileMessage')).toBeVisible();
   await ready(page, file);
   expect((await download(page)).equals(file.buffer)).toBe(true);
@@ -97,7 +100,7 @@ test('stale controls cannot navigate, write text or download outside their valid
   const downloads: string[] = [];
   page.on('download', d => downloads.push(d.suggestedFilename()));
   await page.locator('#textInput').evaluate((el: HTMLTextAreaElement) => { el.value = 'Unplaced'; });
-  for (const label of ['Vorherige Seite', 'Nächste Seite', 'Seite drehen', 'Text auf PDF anwenden', 'PDF herunterladen']) {
+  for (const label of ['Previous page', 'Next page', 'Rotate page', 'Apply text to PDF', 'Download PDF']) {
     await deliver(page, label);
   }
   await page.locator('#pdfCanvas').dispatchEvent('keydown', { key: 'Enter' });
@@ -106,9 +109,9 @@ test('stale controls cannot navigate, write text or download outside their valid
   expect(downloads).toEqual([]);
   const file = await pdf('only.pdf');
   await ready(page, file);
-  await deliver(page, 'Vorherige Seite');
-  await deliver(page, 'Nächste Seite');
-  await expect(page.locator('#pageInfo')).toHaveText('Seite 1 / 1');
+  await deliver(page, 'Previous page');
+  await deliver(page, 'Next page');
+  await expect(page.locator('#pageInfo')).toHaveText('Page 1 / 1');
   const canvas = page.locator('#pdfCanvas');
   await canvas.focus();
   await page.keyboard.press('ArrowRight');
@@ -117,7 +120,7 @@ test('stale controls cannot navigate, write text or download outside their valid
   await canvas.press('Enter');
   await canvas.press('Enter');
   await expect(page.locator('#undoBtn')).toBeDisabled();
-  await expect(page.locator('#placementStatus')).toContainText('Endpunkt wählen');
+  await expect(page.locator('#placementStatus')).toContainText('choose the end point');
   await canvas.press('Escape');
   const box = (await canvas.boundingBox())!;
   await canvas.scrollIntoViewIfNeeded();
@@ -191,8 +194,8 @@ test('a replacement selected during worker download opens exactly once', async (
   }
   await expect(page.locator('#fileName')).toHaveText(latest.name);
   await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
-  await expect(page.locator('#debugPanel')).toHaveText(/PDF geladen: 1 Seiten/);
-  expect((await page.locator('#debugPanel').textContent())!.match(/PDF geladen:/g)).toHaveLength(1);
+  await expect(page.locator('#debugPanel')).toHaveText(/PDF opened: page count 1/);
+  expect((await page.locator('#debugPanel').textContent())!.match(/PDF opened:/g)).toHaveLength(1);
   expect((await download(page)).equals(latest.buffer)).toBe(true);
 });
 
@@ -235,7 +238,7 @@ for (const response of ['supported', 'unavailable'] as const) {
       const add = EventTarget.prototype.addEventListener;
       EventTarget.prototype.addEventListener = function(type, listener, options) {
         if (type === 'click' && typeof listener === 'function' && this instanceof HTMLButtonElement
-          && this.getAttribute('aria-label') === 'Text auf PDF anwenden') {
+          && this.getAttribute('aria-label') === 'Apply text to PDF') {
           add.call(this, type, function(this: HTMLButtonElement, event: Event) {
             const result = listener.call(this, event);
             const observed = window as Window & { firstTextApplication?: unknown };
@@ -259,7 +262,7 @@ for (const response of ['supported', 'unavailable'] as const) {
       if (response === 'supported') await route.continue();
       else await route.fulfill({ status: 503, body: 'Unavailable' });
     }, { times: 1 });
-    const apply = 'Text auf PDF anwenden';
+    const apply = 'Apply text to PDF';
     await page.locator('[data-tool=text]').click();
     await page.locator('#textInput').fill('Привет');
     await controls(page, apply).click();
@@ -267,7 +270,7 @@ for (const response of ['supported', 'unavailable'] as const) {
       await started;
       await expect(controls(page, apply)).toBeDisabled();
       await deliver(page, apply);
-      await deliver(page, 'PDF herunterladen');
+      await deliver(page, 'Download PDF');
       await ready(page, next);
     } finally {
       resume();
@@ -280,7 +283,7 @@ for (const response of ['supported', 'unavailable'] as const) {
     await expect(page.locator('#undoBtn')).toBeDisabled();
     expect((await download(page)).equals(next.buffer)).toBe(true);
     await expect(page.locator('.toast.error')).toHaveCount(0);
-    await expect(page.locator('.toast').filter({ hasText: 'Text hinzugefügt' })).toHaveCount(0);
+    await expect(page.locator('.toast').filter({ hasText: 'Text added' })).toHaveCount(0);
   });
 }
 
@@ -318,7 +321,7 @@ test('a failing old export leaves the replacement preview and download intact', 
   await expect(page.locator('.toast.error')).toHaveCount(0);
   await expect(page.locator('#pdfCanvas')).toBeVisible();
   expect((await download(page)).equals(latest.buffer)).toBe(true);
-  expect(names).toEqual(['editiert_' + latest.name]);
+  expect(names).toEqual(['edited_' + latest.name]);
 });
 
 test('a stale preview failure keeps the newer version cached within the same document', async ({ page }) => {

@@ -8,6 +8,9 @@ test(releaseTitle, async ({ request, baseURL, browserName }, testInfo) => {
   const url = new URL(baseURL!);
   expect(url.pathname).toBe(`/${appName}/`);
   const manifest = releaseManifest();
+  const entry = await request.get(url.href);
+  expect(await entry.text()).toContain('<link rel="help" href="./llms.txt" type="text/plain">');
+  await entry.dispose();
   if (process.env.PDF_RELEASE_MANIFEST) {
     const testedManifest = JSON.parse(await readFile(process.env.PDF_RELEASE_MANIFEST, 'utf8'));
     expect(manifest).toEqual(testedManifest);

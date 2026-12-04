@@ -62,17 +62,17 @@ async function inspectText(page: Page, bytes: Buffer) {
 
 async function configure(page: Page, mutate: (config: any) => void) {
   const input = page.locator('#configTextarea');
-  if (!await input.isVisible()) await button(page, 'Konfiguration bearbeiten').click();
+  if (!await input.isVisible()) await button(page, 'Edit configuration').click();
   const next = JSON.parse(await input.inputValue());
   mutate(next);
   await input.fill(JSON.stringify(next));
-  await button(page, 'Konfiguration speichern').click();
+  await button(page, 'Save configuration').click();
 }
 
 async function addText(page: Page, value: string) {
   await page.locator('[data-tool=text]').click();
   await page.locator('#textInput').fill(value);
-  await button(page, 'Text auf PDF anwenden').click();
+  await button(page, 'Apply text to PDF').click();
   await expect(page.locator('#textInput')).toHaveValue('');
   await expect(canvas(page)).toHaveAttribute('data-page', /\d/);
 }
@@ -91,14 +91,14 @@ test('recovers corrupt preferences and atomically validates, reloads and saves s
     if (!localStorage.getItem('pdfEditorConfig')) localStorage.setItem('pdfEditorConfig', '{');
   });
   await page.goto('./?debug=true');
-  await expect(page.locator('#debugPanel')).toContainText('Gespeicherte Konfiguration wird ignoriert');
+  await expect(page.locator('#debugPanel')).toContainText('Ignoring saved configuration');
   await expect(page.locator('[data-tool=select]')).toHaveAttribute('aria-pressed', 'true');
-  await button(page, 'Konfiguration bearbeiten').click();
+  await button(page, 'Edit configuration').click();
   const input = page.locator('#configTextarea');
   const defaults = JSON.parse(await input.inputValue());
   const partial = { app: {}, editor: { text: { fonts: ['courier'], defaultFont: 'courier' } }, disclaimer: { text: 'Partial defaults' } };
   await input.fill(JSON.stringify(partial));
-  await button(page, 'Konfiguration speichern').click();
+  await button(page, 'Save configuration').click();
   await expect(page.locator('#disclaimerText')).toHaveValue('Partial defaults');
   expect(await page.locator('#textFont').inputValue()).toBe('courier');
   expect(await page.locator('#textSize option').count()).toBe(defaults.editor.text.sizes.length);
@@ -107,17 +107,17 @@ test('recovers corrupt preferences and atomically validates, reloads and saves s
     { text: { sizes: ['0pt'] } }, { annotations: { shape: { types: ['triangle'] } } },
   ]) {
     await input.fill(JSON.stringify({ ...partial, editor: invalid }));
-    await button(page, 'Konfiguration speichern').click();
-    await expect(page.locator('.toast.error').last()).toContainText('Konfiguration konnte nicht gespeichert werden');
+    await button(page, 'Save configuration').click();
+    await expect(page.locator('.toast.error').last()).toContainText('Could not save configuration');
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pdfEditorConfig')!))).toEqual(partial);
-    await button(page, 'Config neu laden').click();
+    await button(page, 'Reload configuration').click();
     expect(JSON.parse(await input.inputValue()).editor.text.fonts).toEqual(['courier']);
   }
   await page.evaluate(() => {
     Storage.prototype.setItem = () => { throw new DOMException('QuotaExceededError', 'QuotaExceededError'); };
   });
   await input.fill(JSON.stringify({ ...partial, disclaimer: { text: 'Must not replace' } }));
-  await button(page, 'Konfiguration speichern').click();
+  await button(page, 'Save configuration').click();
   await expect(page.locator('.toast.error').last()).toContainText('QuotaExceededError');
   await expect(page.locator('#disclaimerText')).toHaveValue('Partial defaults');
   await page.reload();
@@ -140,7 +140,7 @@ test('file picker, keyboard and drop states support repeated uppercase files and
     if (action === 'click') await zone.click();
     else await zone.press(action);
     opened++;
-    await expect.poll(async () => ((await page.locator('#debugPanel').textContent())!.match(/PDF geladen: 1 Seiten/g) || []).length).toBe(opened);
+    await expect.poll(async () => ((await page.locator('#debugPanel').textContent())!.match(/PDF opened: page count 1/g) || []).length).toBe(opened);
     await expect(canvas(page)).toHaveAttribute('data-page', '1');
     await expect(page.locator('#fileName')).toHaveText('SAME.PDF');
   }
@@ -180,11 +180,11 @@ test('the 50 MiB file limit includes its boundary and invalid replacements prese
   const emptyDocument = Buffer.from(await noPages.save({ addDefaultPage: false }));
   const encrypted = Buffer.from(await readFile(new URL('./fixtures/password-protected.pdf.base64', import.meta.url), 'utf8'), 'base64');
   const rejected = [
-    { name: 'no-pages.pdf', bytes: emptyDocument, message: 'PDF konnte nicht geladen werden' },
-    { name: 'locked.pdf', bytes: encrypted, message: 'Passwortgeschützte PDF-Dateien' },
-    { name: 'bad.txt', bytes: original.buffer, message: 'Nur PDF-Dateien erlaubt' },
-    { name: 'empty.pdf', bytes: Buffer.alloc(0), message: 'Die Datei ist leer' },
-    { name: 'corrupt.pdf', bytes: Buffer.from('Not a PDF'), message: 'PDF konnte nicht geladen werden' },
+    { name: 'no-pages.pdf', bytes: emptyDocument, message: 'Could not open the PDF' },
+    { name: 'locked.pdf', bytes: encrypted, message: 'Password-protected PDFs' },
+    { name: 'bad.txt', bytes: original.buffer, message: 'Only PDF files are allowed' },
+    { name: 'empty.pdf', bytes: Buffer.alloc(0), message: 'the file is empty' },
+    { name: 'corrupt.pdf', bytes: Buffer.from('Not a PDF'), message: 'Could not open the PDF' },
   ];
   for (const candidate of rejected) {
     await page.locator('#fileInput').setInputFiles({ ...original, name: candidate.name, buffer: candidate.bytes });
@@ -206,7 +206,7 @@ test('the 50 MiB file limit includes its boundary and invalid replacements prese
       document.querySelector('#uploadZone')!.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true }));
     }, { base64: original.buffer.toString('base64'), extra });
     if (extra) {
-      await expect(page.locator('.toast.error').last()).toContainText('Datei zu groß');
+      await expect(page.locator('.toast.error').last()).toContainText('File is too large');
       expect((await download(page)).bytes.equals(unchanged)).toBe(true);
     } else {
       await expect(page.locator('#fileName')).toHaveText('limit.pdf', { timeout: 25000 });
@@ -219,9 +219,9 @@ test('the 50 MiB file limit includes its boundary and invalid replacements prese
 
 test('page navigation and rotation stay local to each page and honor disabled controls', async ({ page }) => {
   const input = await open(page);
-  const previous = button(page, 'Vorherige Seite');
-  const next = button(page, 'Nächste Seite');
-  const rotate = button(page, 'Seite drehen');
+  const previous = button(page, 'Previous page');
+  const next = button(page, 'Next page');
+  const rotate = button(page, 'Rotate page');
   await expect(previous).toBeDisabled();
   await next.click();
   await expect(canvas(page)).toHaveAttribute('data-page', '2');
@@ -241,7 +241,7 @@ test('page navigation and rotation stay local to each page and honor disabled co
   await canvas(page).click({ position: { x: 20, y: 20 } });
   await expect(page.locator('#canvasGuide')).toBeVisible();
   await configure(page, config => {
-    config.editor.page = { navigation: false, zoom: false, rotation: false, defaultZoom: 'unknown' };
+    config.editor.page = { navigation: false, zoom: false, rotation: false, defaultZoom: '1' };
     config.editor.annotations.highlight.enabled = false;
     config.disclaimer.enabled = false;
   });
@@ -270,7 +270,7 @@ test('fit width responds to resize up to 300 percent and fixed zoom preserves th
   await expect.poll(w).toBe(750);
   await page.setViewportSize({ width: 1100, height: 760 });
   await expect.poll(w).toBe(750);
-  await button(page, 'Nächste Seite').click();
+  await button(page, 'Next page').click();
   await expect(canvas(page)).toHaveAttribute('data-page', '2');
   await page.locator('#zoomSelect').selectOption('fit-width');
   await expect.poll(w).toBe(300);
@@ -298,11 +298,11 @@ test('keyboard placement announces coordinates and clears interrupted or seconda
   await expect(page.locator('#undoBtn')).toBeDisabled();
   await target.press('Space');
   await target.press('Shift+ArrowLeft');
-  await expect(page.locator('#placementStatus')).toContainText('45 % von links');
+  await expect(page.locator('#placementStatus')).toContainText('45% from the left');
   await target.press('Escape');
   await expect(page.locator('#placementStatus')).toBeEmpty();
   await target.press('ArrowLeft');
-  await expect(page.locator('#placementStatus')).toContainText('50 % von links');
+  await expect(page.locator('#placementStatus')).toContainText('50% from the left');
   await target.press('Escape');
   await page.locator('[data-tool=text]').press('Enter');
   await target.press('Shift+ArrowRight');
@@ -310,7 +310,7 @@ test('keyboard placement announces coordinates and clears interrupted or seconda
   await target.press('Space');
   await expect(page.locator('#textInput')).toBeFocused();
   await page.keyboard.type('Keyed');
-  await button(page, 'Text auf PDF anwenden').press('Enter');
+  await button(page, 'Apply text to PDF').press('Enter');
   await expect(page.locator('#textInput')).toHaveValue('');
   const [items] = await inspectText(page, (await download(page, true)).bytes);
   expect(items.find(item => item.text === 'Keyed')).toMatchObject({ x: 110, y: 90, size: 10 });
@@ -349,11 +349,11 @@ test('validates glyphs and retries a failed font without losing a newer draft or
   await configure(page, settings => { settings.disclaimer.enabled = false; });
   await page.locator('[data-tool=text]').click();
   const draft = page.locator('#textInput');
-  const apply = button(page, 'Text auf PDF anwenden');
+  const apply = button(page, 'Apply text to PDF');
   await page.route('**/DejaVuSans.ttf', route => route.fulfill({ status: 503, body: '' }), { times: 1 });
   await draft.fill('Привет');
   await apply.click();
-  await expect(page.locator('.toast.error').last()).toContainText('PDF-Schrift konnte nicht geladen');
+  await expect(page.locator('.toast.error').last()).toContainText('Could not load the PDF font');
   await expect(draft).toHaveValue('Привет');
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -373,7 +373,7 @@ test('validates glyphs and retries a failed font without losing a newer draft or
   expect(items.map(item => item.text)).not.toContain('Newer draft');
   await draft.fill('漢字');
   await apply.click();
-  await expect(page.locator('.toast.error').last()).toContainText('Zeichen');
+  await expect(page.locator('.toast.error').last()).toContainText('The PDF font does not contain some of the characters.');
   await expect(draft).toHaveValue('漢字');
   expect((await download(page)).bytes.equals(saved)).toBe(true);
   const origin = new URL(page.url()).origin;
@@ -392,7 +392,7 @@ test('applies all standard typefaces and rejects a single glyph outside horizont
     await page.locator('[data-tool=text]').click();
     await page.locator('#textFont').selectOption(face);
     await page.locator('#textInput').fill(face);
-    await button(page, 'Text auf PDF anwenden').click();
+    await button(page, 'Apply text to PDF').click();
     await expect(page.locator('#textInput')).toHaveValue('');
     await expect(target).toHaveAttribute('data-page', '1');
   }
@@ -404,8 +404,8 @@ test('applies all standard typefaces and rejects a single glyph outside horizont
   for (const position of [{ x: 399, y: 100 }, { x: 100, y: 1 }]) {
     await target.click({ position });
     await page.locator('#textInput').fill('W');
-    await button(page, 'Text auf PDF anwenden').click();
-    await expect(page.locator('.toast.error').last()).toContainText('Platz');
+    await button(page, 'Apply text to PDF').click();
+    await expect(page.locator('.toast.error').last()).toContainText('room');
     await expect(page.locator('#textInput')).toHaveValue('W');
     expect((await download(page)).bytes.equals(result)).toBe(true);
   }
@@ -414,12 +414,12 @@ test('applies all standard typefaces and rejects a single glyph outside horizont
 test('undo follows cross-page creation order while preserving the rotation and original content', async ({ page }) => {
   await open(page);
   await addText(page, 'First edit');
-  await button(page, 'Nächste Seite').click();
+  await button(page, 'Next page').click();
   await expect(canvas(page)).toHaveAttribute('data-page', '2');
-  await button(page, 'Seite drehen').click();
+  await button(page, 'Rotate page').click();
   await expect(canvas(page)).toHaveAttribute('data-page', '2');
   await addText(page, 'Second edit');
-  await button(page, 'Vorherige Seite').click();
+  await button(page, 'Previous page').click();
   await page.locator('#undoBtn').click();
   const result = (await download(page)).bytes;
   const raw = await PDFDocument.load(result);
@@ -454,15 +454,15 @@ test('clock-controlled notifications, diagnostics and export URLs have bounded l
   await page.clock.install();
   await open(page, file);
   await page.locator('#debugToggle').click();
-  await expect(page.locator('#debugPanel')).toContainText('Debug-Modus aktiviert');
+  await expect(page.locator('#debugPanel')).toContainText('Debug mode enabled');
   await page.locator('[data-tool=text]').click();
-  await expect(page.locator('#debugPanel')).toContainText(/\d{1,2}:\d{2}.*Werkzeug: Text/);
+  await expect(page.locator('#debugPanel')).toContainText(/\d{1,2}:\d{2}.*Tool: Text/);
   await page.locator('#debugPanel').evaluate(el => { el.textContent = 'Z'.repeat(16010); });
   await page.locator('[data-tool=shape]').click();
   expect((await page.locator('#debugPanel').textContent())!.length).toBe(16000);
-  await expect(page.locator('#debugPanel')).toContainText('Werkzeug: Form');
+  await expect(page.locator('#debugPanel')).toContainText('Tool: Shape');
   const result = await download(page);
-  expect(result.name).toBe('editiert_' + file.name.slice(0, -4).replace(/[:?]/g, '_').slice(0, 100) + '.pdf');
+  expect(result.name).toBe('edited_' + file.name.slice(0, -4).replace(/[:?]/g, '_').slice(0, 100) + '.pdf');
   expect(result.bytes.equals(file.buffer)).toBe(true);
   const url = await page.locator('body').getAttribute('data-created-pdf');
   expect(url).toMatch(/^blob:/);
@@ -473,7 +473,7 @@ test('clock-controlled notifications, diagnostics and export URLs have bounded l
   await expect(page.locator('body')).toHaveAttribute('data-revoked-pdf', url!);
   await page.locator('#fileInput').setInputFiles({ ...file, name: 'Review.pdf.PDF' });
   await expect(page.locator('#fileName')).toHaveText('Review.pdf.PDF');
-  expect((await download(page)).name).toBe('editiert_Review.pdf');
+  expect((await download(page)).name).toBe('edited_Review.pdf');
 });
 
 test('banner dimensions use physical units and stay inside differently rotated and cropped pages', async ({ page }) => {
@@ -593,7 +593,7 @@ test('failed exports retry cleanly and late completion never downloads the previ
   await page.locator('#exportBtn').click();
   await expect(page.locator('#exportBtn')).toBeDisabled();
   await page.evaluate(() => (window as any).finishSave(false));
-  await expect(page.locator('.toast.error').filter({ hasText: 'PDF-Export fehlgeschlagen' })).toBeVisible();
+  await expect(page.locator('.toast.error').filter({ hasText: 'PDF export failed' })).toBeVisible();
   expect(await page.evaluate(() => (window as any).downloadedNames)).toEqual([]);
   const retry = await download(page);
   expect((await inspectText(page, retry.bytes))[0].map(item => item.text)).toContain('Version A');
@@ -611,7 +611,7 @@ test('failed exports retry cleanly and late completion never downloads the previ
   await expect(page.locator('body')).not.toHaveAttribute('data-holding-save', 'true');
   const latest = await download(page);
   expect(latest.bytes.equals(replacement.buffer)).toBe(true);
-  expect(await page.evaluate(() => (window as any).downloadedNames)).toEqual(['editiert_' + previous.name, 'editiert_second.pdf']);
+  expect(await page.evaluate(() => (window as any).downloadedNames)).toEqual(['edited_' + previous.name, 'edited_second.pdf']);
 });
 
 test('reset and disposal failures leave an empty editor and permit a new session', async ({ page }) => {
@@ -682,7 +682,7 @@ test('a late completed render cannot replace the selected page and refresh retai
   }, input.buffer.toString('base64'));
   await page.locator('#refreshBtn').click();
   await expect(page.locator('body')).toHaveAttribute('data-render-held', 'yes');
-  await button(page, 'Nächste Seite').click();
+  await button(page, 'Next page').click();
   await expect(canvas(page)).toHaveAttribute('data-page', '2');
   const pixels = () => canvas(page).evaluate((el: HTMLCanvasElement) => el.toDataURL());
   const second = await pixels();
@@ -702,14 +702,14 @@ test.describe('high density preview', () => {
     const sizes = () => canvas(page).evaluate((el: HTMLCanvasElement) =>
       [el.width, el.height, el.getBoundingClientRect().width, el.getBoundingClientRect().height]);
     await expect.poll(sizes).toEqual([320, 200, 160, 100]);
-    await button(page, 'Nächste Seite').click();
+    await button(page, 'Next page').click();
     await expect.poll(sizes).toEqual([8192, 66, 10000, 80]);
-    await button(page, 'Nächste Seite').click();
+    await button(page, 'Next page').click();
     await expect.poll(sizes).toEqual([4157, 2887, 3600, 2500]);
     await addText(page, 'DPR note');
     const pages = await inspectText(page, (await download(page)).bytes);
     expect(pages[2].find(item => item.text === 'DPR note')).toMatchObject({ x: 900, y: 1250, size: 10 });
-    await button(page, 'Nächste Seite').click();
+    await button(page, 'Next page').click();
     await expect(canvas(page)).toHaveAttribute('data-page', '4');
     expect((await sizes()).slice(0, 2)).toEqual([8192, 1]);
   });
@@ -803,7 +803,7 @@ test('exports visual bidi order and attached marks on a rotated crop', async ({ 
     await expect(canvas(page)).toHaveAttribute('data-page', '1');
     await canvas(page).click({ position: { x, y } });
     await page.locator('#textInput').fill(text);
-    await button(page, 'Text auf PDF anwenden').click();
+    await button(page, 'Apply text to PDF').click();
     await expect(page.locator('#textInput')).toHaveValue('');
   }
   await page.locator('#disclaimerText').fill(banner);

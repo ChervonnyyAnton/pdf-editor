@@ -81,9 +81,9 @@ test('fit width prevents horizontal scrolling when page height changes', async (
   const portrait = await geometry();
   if (browserName === 'chromium') expect(portrait.reserved).toBe(16);
   expect(portrait.total).toBe(portrait.available);
-  await page.getByRole('button', { name: 'Nächste Seite' }).click();
+  await page.getByRole('button', { name: 'Next page' }).click();
   await expect(canvas(page)).toHaveAttribute('data-page', '2');
-  await page.getByRole('button', { name: 'Vorherige Seite' }).click();
+  await page.getByRole('button', { name: 'Previous page' }).click();
   await expect(canvas(page)).toHaveAttribute('data-page', '1');
   expect(await geometry()).toEqual(portrait);
 });
@@ -105,13 +105,13 @@ test('navigation, zoom and tool controls fit their panels at double text size', 
         })
         .map(element => element.getAttribute('aria-label') || element.textContent);
     });
-    await page.getByRole('button', { name: 'Text-Werkzeug' }).click();
+    await page.getByRole('button', { name: 'Text tool' }).click();
     await expect.poll(overflowingControls).toEqual([]);
-    await page.getByRole('button', { name: 'Form', exact: true }).click();
+    await page.getByRole('button', { name: 'Shape', exact: true }).click();
     await expect.poll(overflowingControls).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
-  await page.getByRole('button', { name: 'Nächste Seite' }).press('Enter');
+  await page.getByRole('button', { name: 'Next page' }).press('Enter');
   await expect(canvas(page)).toHaveAttribute('data-page', '2');
 });
 
@@ -121,7 +121,7 @@ test('print retains the entire preview at fixed zoom', async ({ page, browserNam
   await zoomPortrait(page);
   for (const landscape of [false, true]) {
     if (landscape) {
-      await page.getByRole('button', { name: 'Nächste Seite' }).click();
+      await page.getByRole('button', { name: 'Next page' }).click();
       await expect(canvas(page)).toHaveAttribute('data-page', '2');
     }
     await page.emulateMedia({ media: 'print' });

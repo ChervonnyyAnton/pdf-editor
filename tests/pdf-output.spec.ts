@@ -29,10 +29,10 @@ test('renders original content and keeps edits across page changes, rotation and
   await page.mouse.up();
   await expect.poll(() => pixel(0.5, 0.5)).not.toEqual([0, 0, 255, 255]);
 
-  await page.getByRole('button', { name: 'Nächste Seite' }).click();
-  await expect(page.locator('#pageInfo')).toHaveText('Seite 2 / 2');
-  await page.getByRole('button', { name: 'Vorherige Seite' }).click();
-  await page.getByRole('button', { name: 'Seite drehen' }).click();
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await expect(page.locator('#pageInfo')).toHaveText('Page 2 / 2');
+  await page.getByRole('button', { name: 'Previous page' }).click();
+  await page.getByRole('button', { name: 'Rotate page' }).click();
   await expect.poll(() => pixel(0.5, 0.5)).toEqual([102, 102, 153, 255]);
 
   const exports: Buffer[] = [];
@@ -47,8 +47,10 @@ test('renders original content and keeps edits across page changes, rotation and
   expect(exported.getPage(0).getRotation().angle).toBe(180);
 
   await page.locator('#resetBtn').click();
+  await page.locator('#disclaimerCheckbox').uncheck();
   await page.locator('#fileInput').setInputFiles({ ...input, buffer: exports[0] });
-  await expect.poll(() => pixel(0.5, 0.5)).toEqual([102, 102, 153, 255]);
+  await expect(canvas).toHaveAttribute('data-page', '1');
+  expect(await pixel(0.5, 0.5)).toEqual([102, 102, 153, 255]);
 });
 
 test('exports Unicode text and the enabled disclaimer, and lets users undo the text', async ({ page }, testInfo) => {
@@ -72,7 +74,7 @@ test('exports Unicode text and the enabled disclaimer, and lets users undo the t
     await route.continue();
   });
   try {
-    await page.getByRole('button', { name: 'Text auf PDF anwenden' }).click();
+    await page.getByRole('button', { name: 'Apply text to PDF' }).click();
     await expect(page.locator('#exportBtn')).toBeDisabled({ timeout: 1500 });
   } finally {
     releaseFont();
@@ -100,7 +102,7 @@ test('exports Unicode text and the enabled disclaimer, and lets users undo the t
     }
   }, bytes.toString('base64'));
   expect(extracted).toContain('Привет, Вена!');
-  expect(extracted).toContain('NICHT VERWENDEN!');
+  expect(extracted).toContain('DO NOT USE!');
   await attachReleaseSample(file, testInfo);
   await page.locator('#undoBtn').click();
   await expect(page.locator('#undoBtn')).toBeDisabled();

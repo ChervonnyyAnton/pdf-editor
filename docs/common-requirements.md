@@ -1,30 +1,30 @@
-# Общие требования PDF Creator и PDF Editor
+# Shared requirements for PDF Creator and PDF Editor
 
-Дата фиксации исходной спецификации — 26 ноября 2026 года.
+The initial specification was recorded on November 26, 2026.
 
-## Цель и границы
+## Purpose and scope
 
-Оба проекта являются статическими приложениями для работы с документами в браузере. Creator собирает документ из формы и шаблона. Editor открывает PDF и добавляет к нему текст и разметку. Спецификации приложений перечисляют входы, обработку, результат и ошибки для каждого компонента.
+Both projects are static browser applications. Creator generates documents from a form and template. Editor opens PDFs and adds text and annotations. Each application's specification describes inputs, processing, outputs, and errors by component.
 
-Проверяемая конфигурация охватывает Chromium, Firefox и WebKit на Linux, а также настольные и узкие окна. Узкое окно измеряется в CSS-пикселях. Физические телефоны, встроенный браузер конкретной ОС, аппаратный принтер и программы просмотра PDF за пределами проверенного набора вынесены из этой квалификации. Чтение PDF файл-парсером и визуальная отрисовка не заменяют проверку сертифицированного архивного профиля или электронной подписи.
+The test matrix covers Chromium, Firefox, and WebKit on Linux at desktop and narrow viewport widths. Narrow widths are measured in CSS pixels. Physical phones, OS-specific embedded browsers, hardware printers, and other PDF viewers require separate qualification. Archival profiles and digital signatures require dedicated validation beyond parsing and visual rendering.
 
-## Общие нефункциональные требования
+## Shared nonfunctional requirements
 
-| ID | Свойство | Критерий приёмки | Доказательство |
+| ID | Property | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
-| QA-N01 | Изолированная обработка документов | После ввода или выбора контрольного документа браузер выпускает результат без HTTP-загрузки документа. Запросы интерфейса и PDF-библиотек в контрольном сценарии идут к тому же origin, тело запроса с тестовым документом отсутствует. | Перехват запросов в браузере для создания и редактирования, включая открытие экспортированного файла. |
-| QA-N02 | Переносимость статической сборки | Страница работает из своей подпапки по HTTP и по публичному HTTPS. Главный файл, исполняемый код, шрифты и worker входят в артефакт и загружаются с правильным относительным путём. Сборка не публикует тесты и пакеты из node_modules целиком. | Проверка состава артефакта, прогоны Playwright с локальным сервером и после публикации на GitHub Pages. |
-| QA-N03 | Поддерживаемые браузеры и размеры | Критический сценарий открытия или создания, предпросмотра и скачивания проходит в трёх движках. При ширине 320 и 390 CSS px доступны управляющие элементы без горизонтальной прокрутки страницы. | Три проекта Playwright и проверки размеров окна. |
-| QA-N04 | Доступность | В зафиксированных состояниях основной формы и раскрытых рабочих панелей нет нарушений выбранных правил axe WCAG A/AA в Chromium. Доступные имена ссылаются на видимые действия. Основная цепочка операций выполнима с клавиатуры, включая placement в Editor. В Firefox при проблеме самого сканера отдельно проверяется контраст. | Axe и реальные клавиатурные действия, включая генерацию или скачивание и проверку результата. |
-| QA-N05 | Устойчивость к сбоям ресурсов | Если недоступен обязательный шрифт Creator или worker Editor, интерфейс показывает понятный результат ошибки, а повторное действие после восстановления ресурса завершается без потери актуальных полей или выбора. | Воспроизводимый управляемый отказ запроса, затем успешный повтор с выходным PDF. |
-| QA-N06 | Загрузка страницы | Локальный сценарий k6 с разогревом, тремя параллельными пользователями и удержанием 15 секунд даёт HTTP 200, p95 ответа меньше 1 с, p99 меньше 2 с, долю ошибок меньше 1% и p95 ожидания меньше 1 с. | `npm run perf`, пороги k6 и сохранённые результаты. Эти значения квалифицируют тестовый профиль, а не внешнюю сеть пользователя. |
-| QA-N07 | Регрессии при релизе | GitHub Actions запускает проверки сборки до публикации. После публикации критические сценарии обращаются к реальным страницам. Скачанные контрольные PDF доступны как артефакты прогона. | Статическая проверка YAML, результаты заданий GitHub Actions и сохранённые PDF. |
-| QA-N08 | Проверяемость покрытия | Каждый ID имеет конкретную проверку. Пройденный тест или автоматизированная проверка засчитывается, только если проверяет все заявленные наблюдаемые критерии ID. Пропуск или отсутствие результата оставляет требование открытым. | Отчёт по требованиям со ссылками на сценарии и результатами, воспроизводимый программный подсчёт. |
-| QA-N09 | Полнота покрытия собственного кода | Все функции, объявления методов и анонимные колбэки собственного кода, исполняемого в браузере, перечислены по компонентам и попадают в статический знаменатель. Требуется 100% функций, строк, операторов и ветвей. Каждый исходный счётчик должен быть ненулевым. Внешние библиотеки и тестовый код имеют отдельное происхождение. | Счётчики Istanbul, построенные статическим разбором исходника и собранные из прошедших тестов. Нулевой счётчик или несовпадение карты блокируют выпуск. |
-| QA-N10 | Целостность результата | PDF квалифицируется открытием после скачивания. Проверяются номер или число страниц, текст и, где задано требованием, расположение, цвет и сохранность исходного контента. Произвольное уведомление об экспорте недостаточно для выполнения критерия. | Независимый Poppler или повторный разбор PDF и сравнение визуальных пикселей. |
+| QA-N01 | Local document processing | The browser generates the result without sending document data over HTTP. UI and library requests use the same origin. | Observe browser requests during generation, editing, export, and reopening the download. |
+| QA-N02 | Static build portability | The app works under its own subpath on HTTP and public HTTPS. The entry page, browser code, fonts, and worker load from relative paths. The artifact includes the deployed resources individually. | Inspect the artifact and run Playwright locally and on GitHub Pages after deployment. |
+| QA-N03 | Supported browsers and dimensions | The critical open or create, preview, and download flow works in all three engines. Controls fit at 320 and 390 CSS pixels without horizontal page scrolling. | Playwright browser projects and viewport checks. |
+| QA-N04 | Accessibility | Selected WCAG A/AA axe rules report no violations in Chromium for the specified form and panel states. Accessible names match visible actions. The main flow, including Editor placement, works with the keyboard. In Firefox, check contrast manually if the scanner itself fails. | Axe and keyboard interactions through export and inspection of the result. |
+| QA-N05 | Resource failure recovery | If a required Creator font or the Editor worker is unavailable, the UI shows an understandable error. Retrying after the resource becomes available succeeds and preserves the current fields or file selection. | Simulate a request failure and verify the resulting PDF after a successful retry. |
+| QA-N06 | Page loading | A local k6 run ramps up to three concurrent users and holds for 15 seconds. It returns HTTP 200, p95 response below 1 s, p99 below 2 s, errors below 1%, and p95 waiting below 1 s. | `npm run perf`, k6 thresholds, and saved results qualify the local test profile. |
+| QA-N07 | Release regression checks | GitHub Actions verifies the build before deployment. Post-deployment critical tests use the published pages. Sample PDF downloads are available as workflow artifacts. | Workflow YAML checks, job results, and saved PDFs. |
+| QA-N08 | Coverage traceability | Each requirement ID has a concrete verification. Full acceptance requires evidence for all observable criteria. Skipped tests and missing results leave requirements open. | A requirements report links tests and results and computes the coverage reproducibly. |
+| QA-N09 | First-party code coverage | All first-party browser functions, methods, and anonymous callbacks count in the static baseline. Release requires 100% of functions, lines, statements, and branches, with nonzero counters. Libraries and tests have separate origins. | Istanbul counters derived from static source analysis and passing tests. A zero counter or map mismatch blocks release. |
+| QA-N10 | Output integrity | The downloaded PDF opens. Verify the page number or count, text, and where applicable, placement, colors, and preservation of original content. | Independent Poppler parsing or PDF rendering and pixel comparison. |
 
-## Как измеряются 100 процентов
+## Coverage measurements
 
-1. Покрытие требований — число требований с успешной проверкой всех критериев, делённое на число требований в спецификации, включая нефункциональные.
-2. Покрытие функций — число собственных функций приложения с ненулевым счётчиком, делённое на их статическое число. Статический подсчёт удерживает в знаменателе функции, которые браузер ещё не скомпилировал. Все анонимные обработчики и колбэки учитываются.
-3. Строки, операторы и ветви измеряются отдельно по карте Istanbul. Выпуск требует 100% по каждой из четырёх метрик, без исключений из карты. Проверенная матрица указывает двигатели, входные данные и воспроизведённые отказы.
+1. Requirements coverage divides the number of fully verified requirements by the total, including nonfunctional requirements.
+2. Function coverage divides first-party functions with a nonzero count by their static total. The baseline includes functions the browser has yet to compile, plus all anonymous handlers and callbacks.
+3. Istanbul measures lines, statements, and branches separately. Release requires 100% for all four metrics. The matrix lists engines, inputs, and reproduced failures.

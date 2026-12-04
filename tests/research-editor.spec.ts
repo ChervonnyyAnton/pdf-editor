@@ -44,7 +44,7 @@ async function exportedText(page: Page) {
 async function addText(page: Page, text: string) {
   await page.locator('[data-tool=text]').click();
   await page.locator('#textInput').fill(text);
-  await page.getByRole('button', { name: 'Text auf PDF anwenden' }).click();
+  await page.getByRole('button', { name: 'Apply text to PDF' }).click();
   await expect(page.locator('#undoBtn')).toBeEnabled();
 }
 
@@ -99,12 +99,12 @@ test('disabled tools stay hidden after saving configuration and reloading', asyn
   const doc = await PDFDocument.create();
   doc.addPage();
   await openPDF(page, doc);
-  await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Edit configuration' }).click();
   const configInput = page.locator('#configTextarea');
   const config = JSON.parse(await configInput.inputValue());
   config.editor.annotations.highlight.enabled = false;
   await configInput.fill(JSON.stringify(config));
-  await page.getByRole('button', { name: 'Konfiguration speichern' }).click();
+  await page.getByRole('button', { name: 'Save configuration' }).click();
   await expect(page.locator('[data-tool=highlight]')).toBeHidden();
   await page.reload();
   await expect(page.locator('[data-tool=highlight]')).toBeHidden();
@@ -128,7 +128,7 @@ test('audits accessibility of the editing controls with a file loaded', async ({
   doc.addPage([240, 150]);
   await openPDF(page, doc);
   await page.locator('[data-tool=text]').click();
-  await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Edit configuration' }).click();
   const audit = new AxeBuilder({ page });
   // Headless Firefox crashes inside axe's full ruleset. Run contrast there,
   // with the complete A/AA scan on both Chromium and WebKit.
@@ -224,9 +224,9 @@ test('an unrenderable overlay hides the obsolete preview and can be corrected in
   await openPDF(page, doc);
   await page.locator('#disclaimerText').fill('漢字');
   await page.locator('#disclaimerCheckbox').check();
-  await expect(page.locator('.toast.error')).toContainText('Schrift');
+  await expect(page.locator('.toast.error')).toContainText('font');
   await expect(page.locator('#pdfCanvas')).toBeHidden();
-  await expect(page.locator('#main-preview')).toContainText('Schrift');
+  await expect(page.locator('#main-preview')).toContainText('font');
   await page.locator('#disclaimerCheckbox').uncheck();
   await expect(page.locator('#pdfCanvas')).toBeVisible();
   await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
@@ -249,9 +249,9 @@ test('text positions agree with PDF coordinates at all four page rotations', asy
     await page.locator('[data-tool=text]').click();
     await canvas.click({ position: { x: 20, y: 40 } });
     await page.locator('#textInput').fill('Note');
-    await page.getByRole('button', { name: 'Text auf PDF anwenden' }).click();
+    await page.getByRole('button', { name: 'Apply text to PDF' }).click();
     await expect(page.locator('#textInput')).toHaveValue('');
-    if (i < expected.length - 1) await page.getByRole('button', { name: 'Nächste Seite' }).click();
+    if (i < expected.length - 1) await page.getByRole('button', { name: 'Next page' }).click();
   }
   const pages = await exportedText(page);
   expect(pages.map(items => items.map(item => [Math.round(item.x), Math.round(item.y)]))).toEqual(expected.map(p => [p]));
@@ -298,8 +298,57 @@ test('retains the draft when text would run below the visible page', async ({ pa
   const draft = ['Line one', 'Line two', 'Line three', 'Line four', 'Line five', 'Last line'].join('\n');
   await page.locator('[data-tool=text]').click();
   await page.locator('#textInput').fill(draft);
-  await page.getByRole('button', { name: 'Text auf PDF anwenden' }).click();
-  await expect(page.locator('.toast.error')).toContainText('Platz');
+  await page.getByRole('button', { name: 'Apply text to PDF' }).click();
+  await expect(page.locator('.toast.error')).toContainText('room');
   await expect(page.locator('#textInput')).toHaveValue(draft);
   await expect(page.locator('#undoBtn')).toBeDisabled();
+});
+
+test('can reset while the first file is still being read', async ({ page }) => {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const file = { name: 'slow-first.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) };
+  await page.goto('./');
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      await new Promise<void>(resolve => window.addEventListener('finish-file-read', () => resolve(), { once: true }));
+      const bytes = await read.call(this);
+      document.body.dataset.readFinished = 'true';
+      return bytes;
+    };
+  });
+  await page.locator('#fileInput').setInputFiles(file);
+  await expect(page.locator('#uploadZone')).toContainText('Opening PDF');
+  await page.locator('#resetBtn').click({ timeout: 2000 });
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-file-read')));
+  await expect(page.locator('body')).toHaveAttribute('data-read-finished', 'true');
+  await expect(page.locator('#uploadZone')).toContainText('Drag a PDF here');
+  await expect(page.locator('#exportBtn')).toBeDisabled();
+});
+
+test('rejects a stale export when the same document changes before save completes', async ({ page }) => {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const original = await openPDF(page, doc);
+  await page.evaluate(() => {
+    const prototype = (window as any).PDFLib.PDFDocument.prototype;
+    const save = prototype.save;
+    prototype.save = async function (...args) {
+      document.body.dataset.savePending = 'true';
+      await new Promise<void>(resolve => window.addEventListener('finish-pending-save', () => resolve(), { once: true }));
+      return save.apply(this, args);
+    };
+  });
+  await page.locator('#disclaimerText').fill('Held version');
+  await page.locator('#disclaimerCheckbox').check();
+  await expect(page.locator('body')).toHaveAttribute('data-save-pending', 'true');
+  const files: string[] = [];
+  page.on('download', file => files.push(file.suggestedFilename()));
+  await page.locator('#exportBtn').click();
+  await page.locator('#disclaimerCheckbox').uncheck();
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-pending-save')));
+  await expect(page.locator('.toast.warning')).toContainText('The PDF changed');
+  expect(files).toEqual([]);
+  expect(await downloadPDF(page)).toEqual(original.buffer);
 });

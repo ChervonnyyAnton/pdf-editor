@@ -36,13 +36,14 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   // ═══════════════════════════════════════════════════════════
 
   test('1.1 — renders full app layout on load', async ({ page }) => {
+    await expect(page).toHaveTitle('PDF Editor');
     await expect(page.locator('.app-header')).toBeVisible();
     await expect(page.locator('.sidebar')).toBeVisible();
     await expect(page.locator('.main-preview')).toBeVisible();
     await expect(page.locator('#debugToggle')).toBeVisible();
     await expect(page.locator('.sidebar')).toHaveCSS('width', '340px');
     await expect(page.locator('.app-header h1')).toContainText('PDF Editor');
-    await expect(page.locator('.app-header .subtitle')).toContainText('King of the AI Jungle');
+    await expect(page.locator('.app-header .subtitle')).toHaveText('Add text and annotations to PDFs');
     await expect(page.locator('#uploadZone')).toBeVisible();
     await expect(page.locator('#noFileMessage')).toBeVisible();
     await expect(page.locator('#previewPaper')).not.toBeVisible();
@@ -61,7 +62,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
 
   test('1.3 — sidebar has form role', async ({ page }) => {
     await expect(page.locator('#sidebar')).toHaveAttribute('role', 'form');
-    await expect(page.locator('#sidebar')).toHaveAttribute('aria-label', 'Editor-Werkzeuge');
+    await expect(page.locator('#sidebar')).toHaveAttribute('aria-label', 'Editor tools');
   });
 
   // ═══════════════════════════════════════════════════════════
@@ -92,7 +93,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   test('3.1 — upload zone has correct ARIA attributes', async ({ page }) => {
     const zone = page.locator('#uploadZone');
     await expect(zone).toHaveAttribute('role', 'button');
-    await expect(zone).toHaveAttribute('aria-label', 'PDF-Datei hierher ziehen oder klicken');
+    await expect(zone).toHaveAttribute('aria-label', 'Drag a PDF here or click to choose a file');
     await expect(zone).toHaveAttribute('tabindex', '0');
   });
 
@@ -102,8 +103,8 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('3.3 — upload zone has correct initial text', async ({ page }) => {
-    await expect(page.locator('.upload-text')).toContainText('PDF hierher ziehen oder klicken');
-    await expect(page.locator('.upload-hint')).toContainText('Nur PDF-Dateien, max. 50 MB');
+    await expect(page.locator('.upload-text')).toContainText('Drag a PDF here or click to choose a file');
+    await expect(page.locator('.upload-hint')).toContainText('PDF files only, up to 50 MiB');
   });
 
   test('3.4 — file info is hidden before upload', async ({ page }) => {
@@ -114,7 +115,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await clearToasts(page);
     const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer, 'test.pdf');
-    await expect(page.locator('.upload-text')).toContainText('PDF geladen:');
+    await expect(page.locator('.upload-text')).toContainText('PDF opened:');
   });
 
   test('3.6 — file info displays after upload', async ({ page }) => {
@@ -130,7 +131,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await uploadPdf(page, Buffer.from('This is not a PDF'), 'document.txt');
     const errorToast = page.locator('#toast-container .toast.error').first();
     await expect(errorToast).toBeVisible({ timeout: 5000 });
-    await expect(errorToast).toContainText('Nur PDF-Dateien');
+    await expect(errorToast).toContainText('Only PDF files');
   });
 
   test('3.8 — uploading invalid PDF shows error toast', async ({ page }) => {
@@ -139,7 +140,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await uploadPdf(page, invalidBuffer, 'invalid.pdf');
     const errorToast = page.locator('#toast-container .toast.error').first();
     await expect(errorToast).toBeVisible({ timeout: 5000 });
-    await expect(errorToast).toContainText('PDF konnte nicht geladen werden');
+    await expect(errorToast).toContainText('Could not open the PDF');
   });
 
   // ═══════════════════════════════════════════════════════════
@@ -151,11 +152,11 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await uploadPdf(page, pdfBuffer);
     const tools = page.locator('.tool-toolbar button');
     await expect(tools).toHaveCount(5);
-    await expect(tools.nth(0)).toContainText('Auswählen');
+    await expect(tools.nth(0)).toContainText('Select');
     await expect(tools.nth(1)).toContainText('Text');
-    await expect(tools.nth(2)).toContainText('Markieren');
-    await expect(tools.nth(3)).toContainText('Unterstreichen');
-    await expect(tools.nth(4)).toContainText('Form');
+    await expect(tools.nth(2)).toContainText('Highlight');
+    await expect(tools.nth(3)).toContainText('Underline');
+    await expect(tools.nth(4)).toContainText('Shape');
   });
 
   test('4.2 — select tool is active by default', async ({ page }) => {
@@ -211,9 +212,9 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await expect(page.locator('#shapeTypeGroup')).toBeVisible();
     const shapeOptions = page.locator('#shapeType option');
     await expect(shapeOptions).toHaveCount(3);
-    await expect(shapeOptions.nth(0)).toHaveText('Rechteck');
+    await expect(shapeOptions.nth(0)).toHaveText('Rectangle');
     await expect(shapeOptions.nth(1)).toHaveText('Ellipse');
-    await expect(shapeOptions.nth(2)).toHaveText('Pfeil');
+    await expect(shapeOptions.nth(2)).toHaveText('Arrow');
   });
 
   test('4.8 — select tool hides annotation options', async ({ page }) => {
@@ -273,7 +274,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await page.waitForTimeout(300);
     const textInput = page.locator('#textInput');
     await expect(textInput).toBeVisible();
-    await expect(textInput).toHaveAttribute('placeholder', 'Text eingeben…');
+    await expect(textInput).toHaveAttribute('placeholder', 'Enter text…');
   });
 
   test('5.5 — text options: apply text button exists', async ({ page }) => {
@@ -281,7 +282,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await uploadPdf(page, pdfBuffer);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
-    const applyBtn = page.getByRole('button', { name: 'Text auf PDF anwenden' });
+    const applyBtn = page.getByRole('button', { name: 'Apply text to PDF' });
     await expect(applyBtn).toBeVisible();
   });
 
@@ -291,7 +292,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await clearToasts(page);
     await page.locator('.tool-btn[data-tool="text"]').click();
     await page.waitForTimeout(300);
-    await page.getByRole('button', { name: 'Text auf PDF anwenden' }).click();
+    await page.getByRole('button', { name: 'Apply text to PDF' }).click();
     await page.waitForTimeout(500);
     const warningToast = page.locator('#toast-container .toast.warning').first();
     await expect(warningToast).toBeVisible({ timeout: 5000 });
@@ -345,7 +346,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   test('7.3 — page info displays after upload', async ({ page }) => {
     const pdfBuffer = await createMinimalPdf();
     await uploadPdf(page, pdfBuffer);
-    await expect(page.locator('#pageInfo')).toContainText('Seite 1 / 1');
+    await expect(page.locator('#pageInfo')).toContainText('Page 1 / 1');
   });
 
   test('7.4 — zoom select has correct options', async ({ page }) => {
@@ -438,12 +439,12 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await uploadPdf(page, await createMinimalPdf());
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'PDF herunterladen' }).click(),
+      page.getByRole('button', { name: 'Download PDF' }).click(),
     ]);
-    expect(download.suggestedFilename()).toBe('editiert_test.pdf');
+    expect(download.suggestedFilename()).toBe('edited_test.pdf');
     const document = await PDFDocument.load(await readFile((await download.path())!));
     expect(document.getPageCount()).toBe(1);
-    await expect(page.locator('.toast.success').last()).toContainText('PDF erfolgreich heruntergeladen');
+    await expect(page.locator('.toast.success').last()).toContainText('PDF downloaded');
   });
 
   // ═══════════════════════════════════════════════════════════
@@ -458,7 +459,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await clearToasts(page);
     await page.locator('#resetBtn').click();
     await page.waitForTimeout(500);
-    await expect(page.locator('.upload-text')).toContainText('PDF hierher ziehen oder klicken');
+    await expect(page.locator('.upload-text')).toContainText('Drag a PDF here or click to choose a file');
     await expect(page.locator('#fileInfo')).toBeHidden();
     await expect(page.locator('#cardPageNav')).toBeHidden();
     await expect(page.locator('#previewPaper')).not.toBeVisible();
@@ -473,7 +474,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   // ═══════════════════════════════════════════════════════════
 
   test('12.1 — config editor toggles visibility', async ({ page }) => {
-    await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
+    await page.getByRole('button', { name: 'Edit configuration' }).click();
     await page.waitForTimeout(300);
     const editor = page.locator('#configEditor');
     const display = await editor.evaluate(el => window.getComputedStyle(el).display);
@@ -486,7 +487,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
 
   test('12.2 — invalid JSON save shows error toast', async ({ page }) => {
     await clearToasts(page);
-    await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
+    await page.getByRole('button', { name: 'Edit configuration' }).click();
     await page.waitForTimeout(300);
     const textarea = page.locator('#configTextarea');
     await textarea.clear();
@@ -504,13 +505,13 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
 
   test('13.1 — selecting text tool without PDF shows warning', async ({ page }) => {
     await page.locator('[data-tool="text"]').click();
-    await expect(page.locator('.toast.warning')).toContainText('Bitte zuerst eine PDF laden');
+    await expect(page.locator('.toast.warning')).toContainText('Open a PDF first');
     await expect(page.locator('#cardTextOptions')).toBeHidden();
   });
 
   test('13.2 — selecting highlight tool without PDF shows warning', async ({ page }) => {
     await page.locator('[data-tool="highlight"]').click();
-    await expect(page.locator('.toast.warning')).toContainText('Bitte zuerst eine PDF laden');
+    await expect(page.locator('.toast.warning')).toContainText('Open a PDF first');
     await expect(page.locator('#cardAnnotationOptions')).toBeHidden();
   });
 
@@ -578,7 +579,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   });
 
   test('16.3 — config editor screenshot', async ({ page }) => {
-    await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
+    await page.getByRole('button', { name: 'Edit configuration' }).click();
     await page.waitForTimeout(300);
     await page.screenshot({
       path: 'test-results/pdf-editor/18-config-editor.png',
@@ -689,7 +690,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
   test('19.1 — empty PDF file (0 bytes) shows error toast', async ({ page }) => {
     await clearToasts(page);
     await uploadPdf(page, Buffer.alloc(0), 'empty.pdf');
-    await expect(page.locator('.toast.error')).toContainText('Die Datei ist leer');
+    await expect(page.locator('.toast.error')).toContainText('the file is empty');
   });
 
   test('19.2 — truncated/corrupted PDF shows error toast', async ({ page }) => {
@@ -703,7 +704,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
       '%%EOF\n'
     );
     await uploadPdf(page, truncatedPdf, 'corrupt.pdf');
-    await expect(page.locator('.toast.error')).toContainText('PDF konnte nicht geladen werden');
+    await expect(page.locator('.toast.error')).toContainText('Could not open the PDF');
   });
 
   test('19.3 — very large file name handled gracefully', async ({ page }) => {
@@ -727,7 +728,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
       ...first, name: 'second.pdf', buffer: Buffer.from(await second.save())
     });
     await expect(page.locator('#fileName')).toHaveText('second.pdf');
-    await expect(page.locator('#pageInfo')).toHaveText('Seite 1 / 2');
+    await expect(page.locator('#pageInfo')).toHaveText('Page 1 / 2');
     await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
   });
 });

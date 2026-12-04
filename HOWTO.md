@@ -1,173 +1,43 @@
-# HOWTO — PDF Editor
+# Use PDF Editor
 
-> **Zweck:** Kurzanleitung zur Nutzung des PDF Editors
+## Open and save a PDF
 
----
+1. Open [PDF Editor](https://chervonnyyanton.github.io/pdf-editor/) or start it locally with `npm run serve`.
+2. Drop a PDF on **Drag a PDF here or click to choose a file**, or activate that control to open the file picker. The size limit is 50 MiB.
+3. Choose a tool, edit the page, and inspect the preview.
+4. Review **Enable disclaimer** before exporting. Use the sidebar to change the disclaimer text, color, and position. Check the preview after changing the settings because a large opaque disclaimer can cover page content.
+5. Save the result with **Download PDF**.
 
-## 🚀 Schnellstart
+To download the exact original bytes, leave the document unchanged and turn off the disclaimer. With edits to a signed PDF, you can confirm download of a copy without digital signatures or cancel.
 
-1. **Öffne die App** — [GitHub Pages](https://chervonnyyanton.github.io/pdf-editor/) oder lokal mit `npm run serve`
-2. **PDF öffnen** — Drag & Drop oder Datei auswählen
-3. **Bearbeiten** — Text hinzufügen, Anmerkungen einfügen
-4. **Disclaimer aktivieren** — Checkbox (empfohlen für Tests)
-5. **Vorschau prüfen** — Alle Änderungen sichtbar
-6. **PDF herunterladen** — Die aktuelle Fassung lokal speichern
+## Place text and annotations
 
-Für einen bytegenauen Export des Originals lass die Seiten unverändert und deaktiviere das Disclaimer-Overlay. Bei signierten PDFs fragt Editor vor dem Download einer bearbeiteten Kopie ohne digitale Signaturen nach.
+Choose **Text tool**, click a point in the preview, and enter your text. The selected point stays at the same PDF coordinates when the preview resizes or you change zoom. Set the font, size, and color if needed. Select **Apply text to PDF** to place the block.
 
----
+| Control | Action |
+| --- | --- |
+| **Highlight** | Drag a rectangle or click its start and end points. |
+| **Underline** | Choose the start and end points of an underline. |
+| **Shape** | Choose a rectangle, ellipse, or arrow, then place its start and end points. |
+| **Rotate page** | Rotate the current page by 90 degrees. |
+| **Undo last annotation** | Undo the most recent text or annotation. |
 
-## 📋 Konfiguration bearbeiten
+Existing PDF annotations, including form fields and stamps, appear above additions to page content. If an opaque annotation covers the entire placement area, choose another position and apply the edit again. The editor keeps the text draft and allows partially covered placements.
 
-Die Konfiguration ist auf der Seite eingebettet und kann direkt editiert werden:
+For keyboard placement, choose a tool and focus **PDF preview**. Use the arrow keys to move the point and hold Shift for larger steps. Enter confirms the point and focuses the text field when using the text tool. For annotations, confirm the start and end points separately. Escape cancels the current placement.
 
-1. Klicke auf **"⚙️ Konfiguration bearbeiten"** in der Sidebar
-2. Das Konfigurations-Editor-Fenster öffnet sich
-3. Ändere die Einstellungen für Text, Anmerkungen oder den Disclaimer.
-4. Klicke auf **"✅ Konfiguration speichern"**
-5. Validierung prüft das JSON
-6. UI aktualisiert sich automatisch
+## Change settings
 
-### Beispiel: Schriftart und Schriftgröße voreinstellen
+1. Open **Edit configuration** in the sidebar.
+2. Edit the JSON in **JSON configuration**. Use the [sample](config.json) and [schema](config-schema.json) as references.
+3. Select **Save configuration**. The editor validates new settings against the schema and stores them locally for this website. Invalid settings leave your current configuration intact.
 
-```json
-{
-  "editor": {
-    "text": {
-      "defaultFont": "times",
-      "defaultSize": "12pt"
-    }
-  }
-}
-```
+`editor.text` controls fonts, sizes, and the starting color. `editor.annotations` controls Highlight, Underline, and Shape. `editor.page` controls navigation, zoom, and rotation. Saving with `zoom: false` immediately locks the preview at `defaultZoom`. `disclaimer` controls the initial checkbox and text, and `disclaimer.pdf` controls the appearance. If a Creator notice occupies the preferred position, the editor looks for another spot for the disclaimer.
 
-### Beispiel: Disclaimer-Text ändern
+Keep the required `app` object. An empty object is valid. Its fields, `_description`, `_version`, `editor.annotations.comment`, and `export` are metadata. The editor exports PDF through the libraries included in the build.
 
-```json
-{
-  "disclaimer": {
-    "text": "🚫 DEMO — NICHT VERWENDEN!",
-    "pdf": {
-      "position": "bottom",
-      "fontSize": "8pt"
-    }
-  }
-}
-```
+## End a session
 
----
+**Reset editor** unloads the PDF, discards edits, and can cancel a pending file load. If the document changes during export, start the download again. If the preview displays an error, resolve its cause and select **Refresh preview**. Use **Debug** or `?debug=true` to access the diagnostic log.
 
-## ✏️ Editier-Tools
-
-### Text hinzufügen
-
-1. Wähle **„Text“** aus der Werkzeugleiste.
-2. Klicke an die gewünschte Position auf dem PDF
-3. Gib den Text ein
-4. Wähle Schriftart, Größe, Farbe
-5. Klicke auf **„Text auf PDF anwenden“**, um den Text am gewählten Punkt einzufügen.
-
-**Konfigurierbar:**
-- Schriftarten: helvetica (Default), times, courier
-- Größen: 8pt bis 20pt
-- Farben: Alle Hex-Farben (#000000 bis #ffffff)
-
-### Anmerkungen einfügen
-
-| Tool | Beschreibung | Standard |
-|------|-------------|----------|
-| Highlight | Text passage hervorheben | Gelb (#ffff00) |
-| Underline | Unterstreichen | Blau (#0000ff) |
-| Rechteck | Rechteck zeichnen | Schwarz |
-| Kreis | Kreis zeichnen | Schwarz |
-| Pfeil | Pfeil zeichnen | Schwarz |
-
-### Disclaimer overlay
-
-- **Aktivieren:** Checkbox in der Sidebar
-- **Position:** Oben oder unten auf jeder Seite
-- **Text:** Direkt in der Seitenleiste oder über die Konfiguration änderbar.
-- **Stil:** Farbe, Größe, Hintergrund und Deckkraft stehen in `disclaimer.pdf`.
-- **Platzierung:** Belegt ein Creator-Disclaimer die gewünschte Stelle, sucht Editor freien Platz auf der Seite.
-
----
-
-## 📄 PDF-Upload
-
-### Drag & Drop
-1. Ziehe eine PDF-Datei auf das Upload-Feld
-2. PDF wird geladen und angezeigt
-3. Seiten-Navigation erscheint
-
-### Datei-Auswahl
-1. Klicke auf das Feld **„PDF hierher ziehen oder klicken“**.
-2. Dateiauswahl-Dialog öffnet sich
-3. Nur `.pdf` Dateien erlaubt
-4. Dateigröße bis 50 MiB.
-
----
-
-## 🔍 Debug-Modus
-
-Debug-Modus aktivieren:
-
-1. **Button-Klick** — "🐛 Debug" in der Header-Leiste
-2. **URL-Parameter** — `?debug=true` am Ende der URL hinzufügen
-
-Im Debug-Modus:
-- Interner Debug-Panel zeigt alle Aktionen
-- Console.log-Ausgaben im Browser
-- Error-Logging mit Stack-Trace
-- Config-Validierungsdetails
-
----
-
-## 🔄 Reset
-
-Alle Änderungen verwerfen:
-
-1. Klicke auf **"🔄 Zurücksetzen"**
-2. PDF wird entladen
-3. Alle Änderungen verworfen
-4. Toast-Benachrichtigung bestätigt
-
----
-
-## 📱 Responsives Verhalten
-
-| Screen-Größe | Verhalten |
-|--------------|-----------|
-| Über 900 CSS px | Seitenleiste und Vorschau lassen sich getrennt scrollen. |
-| Bis 900 CSS px | Die Seitenleiste steht über der Vorschau. |
-
----
-
-## 🛡️ Fehlerbehandlung
-
-Editor zeigt Fehler beim Öffnen, Bearbeiten oder Exportieren als Benachrichtigung an. Bei Fehlern der Vorschau erscheint die Meldung im Vorschaubereich. Im Debug-Modus lassen sich einige Fehlerdetails im Protokoll nachlesen.
-
----
-
-## 💾 Speicherung
-
-- **localStorage** — Die Schaltfläche zum Speichern übernimmt die Konfiguration für spätere Sitzungen.
-- **Kein Server** — Alle Daten bleiben lokal
-- **Kein Upload** — PDF bleibt im Browser
-
----
-
-## ⚠️ Wichtige Hinweise
-
-### Was der Editor KANN:
-- ✅ Neue Textblöcke hinzufügen
-- ✅ Anmerkungen einfügen (Highlight, Underline, Formen)
-- ✅ Disclaimer overlay
-- ✅ Seiten drehen
-
-### Was der Editor NICHT kann:
-- ❌ Vorhandenen Text löschen/editieren (pdf-lib Limitierung)
-- ❌ Bilder entfernen (nur überdecken)
-
----
-
-*Ready. Config-driven. Client-side.* 🚀
+[Browser agents and runnable example](README.md#browser-agents)

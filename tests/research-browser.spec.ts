@@ -29,7 +29,7 @@ test('opens and downloads an unmodified PDF byte-for-byte at phone width using o
   }
   await page.locator('[data-tool=text]').click();
   await page.locator('#textInput').fill('Проверка локального экспорта');
-  await page.getByRole('button', { name: 'Text auf PDF anwenden' }).click();
+  await page.getByRole('button', { name: 'Apply text to PDF' }).click();
   await expect(page.locator('#undoBtn')).toBeEnabled();
   const edited = page.waitForEvent('download');
   await page.locator('#exportBtn').click();
@@ -54,7 +54,7 @@ test('can reopen the same PDF after a worker request fails', async ({ page }) =>
   await page.goto('./');
   const file = await fileInput();
   await page.locator('#fileInput').setInputFiles(file);
-  await expect(page.locator('.toast.error').first()).toContainText('PDF konnte nicht geladen werden');
+  await expect(page.locator('.toast.error').first()).toContainText('Could not open the PDF');
   await page.unroute(worker);
   await page.locator('#fileInput').setInputFiles(file);
   await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');

@@ -1,22 +1,22 @@
-# Validation & Verification Rules. PDF Editor
+# PDF Editor validation and verification rules
 
 ## Validation
 
-1. Перед изменением перечислите затронутые ID `E-Fxx`, `E-Nxx` и `QA-Nxx`. Укажите входные данные, действие, наблюдаемый результат и условия отказа. Сверьте сценарии с `tests/requirements-app.json` и `tests/requirements-common.json`.
-2. Подтверждайте поведение наблюдаемым результатом. Для экспорта скачайте PDF через Playwright и прочитайте его средствами Poppler, pdf-lib или PDF.js. По нужному требованию сверяйте страницы, текст, метаданные, байты, геометрию или растры.
-3. При сбоевом сценарии проверьте отказ, отсутствие побочного эффекта и следующую успешную попытку. Для асинхронных операций управляйте моментом завершения через сигнал теста и наблюдайте результат после завершения обработчика.
-4. Для изменений HTML и ресурсов проверьте клавиатуру, узкие окна, доступность, сетевые запросы и открытие по проектному префиксу. Матрицу внешних файлов и браузеров записывайте с версиями и условиями.
+1. Before editing, list the affected `E-Fxx`, `E-Nxx`, and `QA-Nxx` IDs. Describe the inputs, action, observable result, and failure conditions. Check the scenarios in `tests/requirements-app.json` and `tests/requirements-common.json`.
+2. Verify observable results. For exports, download the PDF with Playwright and inspect it with Poppler, pdf-lib, or PDF.js. Compare the pages, text, metadata, bytes, geometry, or raster pixels relevant to the requirement.
+3. For failure scenarios, check the error, preserved state, and subsequent successful retry. For asynchronous operations, signal completion explicitly in the test and inspect the result after the handler finishes.
+4. For HTML and asset changes, check keyboard use, narrow viewports, accessibility, network requests, and launch under the project's URL prefix. Record versions and conditions for browser and external document matrices.
 
-| Изменение | Проверяемый результат |
+| Change | Observable result |
 |---|---|
-| Загрузка и конкуренция | Текущий файл, число страниц, двоичные данные и уведомления после удержания или отказа зависимости. Дождитесь завершения старой операции по её промису или наблюдаемому сигналу. |
-| Геометрия и инструменты | Координаты, размеры и цвета в PDF при изменении `CropBox`, `UserUnit`, поворота, масштаба и способа размещения. Проверьте отмену и состояние соседних страниц. |
-| Целостность PDF | Побайтный экспорт исходника без правок. После правок проверьте текст, шрифты, метаданные, формы и вложения. Сравнивайте нетронутые страницы через Poppler. Для внешнего корпуса используйте опциональный сценарий из `test-evidence.md`. |
-| Доступность и приватность | Выбор файла, размещение с клавиатуры, видимость фокуса, узкие экраны, запросы к локальным ресурсам PDF.js и отсутствие передачи данных выбранного файла. |
+| Loading and concurrency | Active file, page count, bytes, and notifications after a held or failed dependency. Wait for old operations through their promise or an observable signal. |
+| Geometry and tools | Coordinates, dimensions, and colors in the PDF when changing `CropBox`, `UserUnit`, rotation, zoom, or placement method. Check undo and neighboring pages. |
+| PDF integrity | The unchanged export is byte-identical. After editing, inspect text, fonts, metadata, forms, and attachments. Compare unchanged pages through Poppler. See [test evidence](test-evidence.md) for the optional external corpus. |
+| Accessibility and privacy | File selection, keyboard placement, visible focus, narrow views, and same-origin PDF.js assets. Verify that selected file data stays in the browser. |
 
 ## Verification
 
-Стандартная среда проекта — Node.js 24, зависимости из lockfile, Chromium, Firefox и WebKit из Playwright, Poppler и k6 1.3.0. Локальный тестовый URL — `http://127.0.0.1:4174/pdf-editor/`.
+The standard environment uses Node.js 24, locked dependencies, Playwright Chromium, Firefox, and WebKit, Poppler, and k6 1.3.0. The local test URL is `http://127.0.0.1:4174/pdf-editor/`.
 
 ```sh
 npm ci --omit=optional
@@ -28,11 +28,11 @@ npm run perf
 npm run verify:evidence
 ```
 
-- Для промежуточной проверки сначала запустите затронутый файл или сценарий через `npm test -- …`. Сохраняйте его вывод отдельно с `--output` и собственным `PDF_TEST_REPORT`, чтобы не потерять доказательства полного прогона.
-- Проверка кода `npm run verify:evidence -- --coverage` использует свежие результаты инструментированного Chromium. Она требует 100% функций, строк, операторов и ветвей, совпадения исходных карт и нуля пропусков Istanbul. Регрессии поведения и требования подтверждаются полной матрицей.
-- Для изменения только документации проверьте ссылки, имена файлов, команды и соответствие правилам проекта. Для рабочего кода, тестов, схемы сборки, зависимостей или CI выполните полную проверку перед заявлением о готовности к выпуску.
-- `pending-pages` означает ожидание проверки опубликованной ревизии. После развёртывания CI тестирует фактический URL, сверяет манифест SHA-256, сохраняет контрольные PDF и выполняет `npm run verify:evidence -- --pages`. Публикация подтверждена после успешного полного задания Pages. [Протокол тестов](test-evidence.md)
+- During development, begin with a focused file or test using `npm test -- …`. Give it a separate `--output` and `PDF_TEST_REPORT` so the full-run artifacts remain available.
+- `npm run verify:evidence -- --coverage` uses current instrumented Chromium results. It requires 100% of functions, lines, statements, and branch outcomes, matching source maps, and zero Istanbul skips. Behavioral regressions and full requirements use the browser matrix.
+- For documentation-only changes, check links, filenames, commands, and consistency with project rules. Run full verification before declaring browser code, test, build, dependency, or CI changes ready for release.
+- `pending-pages` means verification of the deployed revision is pending. After deployment, CI tests the published URL, checks the SHA-256 manifest, saves sample PDFs, and runs `npm run verify:evidence -- --pages`. The successful Pages job confirms publication. [Test evidence protocol](test-evidence.md)
 
-## Evidence to hand off
+## Handoff evidence
 
-Укажите ревизию, ID требований, команды и коды завершения, число прошедших, упавших и пропущенных тестов, повторные попытки и четыре доли покрытия. Приложите проверяемый вывод или пути к `reports/build-tests.json`, `reports/istanbul-coverage.json`, `reports/requirements-build.json`. Для Pages добавьте ссылку на прогон, `requirements-final.json` и сохранённые PDF. Для невыполненной проверки назовите причину и результат, который остаётся неподтверждённым.
+Report the revision, requirement IDs, commands and exit codes, test pass, failure and skip counts, retries, and all four coverage figures. Attach verifiable output or point to `reports/build-tests.json`, `reports/istanbul-coverage.json`, and `reports/requirements-build.json`. For Pages, add the run, `requirements-final.json`, and saved PDFs. For checks you could not run, state the cause and the remaining unverified behavior.

@@ -1,0 +1,22 @@
+# PDF Editor
+
+> Browser app for adding text, marks, shapes, page rotations, and an optional disclaimer to an existing PDF. The app renders and exports the document locally in the browser.
+
+## Workflow for browser agents
+
+1. Open the editor in an isolated browser context. Pick a local PDF in the visible zone “Drag a PDF here or click to choose a file”. For Playwright file selection, use the native input with label “Choose PDF file” or handle the file chooser from the visible button.
+2. Wait for the preview. The canvas is labelled “PDF preview”. Its `data-page` attribute identifies the rendered one-based page number and `aria-busy="true"` identifies a render in progress.
+3. Choose “Previous page” or “Next page” and wait for the corresponding rendered page. “Rotate page” rotates the current page by 90 degrees.
+4. Choose “Text tool”, then click the intended page position. Alternatively, focus the canvas and use the arrow keys to move the placement point, with Shift for larger steps. Press Enter to confirm and focus the textbox “Enter text to place”. Choose a font, size, or color if needed and activate “Apply text to PDF”. A successful edit clears the textbox and refreshes the preview.
+5. For “Highlight”, “Underline”, or “Shape”, select the tool and place two points with clicks or a drag on the page. Keyboard users can move the point with the arrows and confirm each point with Enter. Escape cancels the current placement. “Undo last annotation” undoes the last text or annotation.
+6. Review “Enable disclaimer” before export. The current text appears in “Disclaimer text”. This checkbox is enabled in the default configuration.
+7. Activate “Download PDF” and collect the browser's download. A signed PDF with changes prompts for consent to remove its signatures from the copy. Treat that prompt as a decision for the document owner. “Reset editor” clears the current session.
+
+Keep the selected local file and its contents within the authorized browser context. Document edits live in the current page. Saving settings stores the configuration in that origin's localStorage. The default limits are 50 MiB and unencrypted PDFs.
+
+## Project files
+
+- [Quick start](https://github.com/ChervonnyyAnton/pdf-editor/blob/main/HOWTO.md)
+- [Local Playwright example](https://github.com/ChervonnyyAnton/pdf-editor/blob/main/agent/edit-pdf.mjs)
+- [Configuration sample](https://github.com/ChervonnyyAnton/pdf-editor/blob/main/config.json)
+- [Configuration schema](https://github.com/ChervonnyyAnton/pdf-editor/blob/main/config-schema.json)

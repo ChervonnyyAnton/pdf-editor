@@ -68,7 +68,7 @@ test('leaves the source downloadable when its cropped banner fills the page', as
   const buffer = Buffer.from(await doc.save());
   await page.goto('./');
   await page.locator('#fileInput').setInputFiles({ name: 'cropped.pdf', mimeType: 'application/pdf', buffer });
-  await expect(page.locator('#previewError')).toContainText('Kein Platz für einen weiteren Testhinweis');
+  await expect(page.locator('#previewError')).toContainText('There is no room for another disclaimer');
   await page.locator('#disclaimerCheckbox').uncheck();
   await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#exportBtn').click()]);
@@ -80,13 +80,13 @@ test('keeps bottom-banner descenders above the page edge with zero padding', asy
   doc.addPage([220, 220]);
   delete doc.context.trailerInfo.Info;
   await page.goto('./');
-  await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Edit configuration' }).click();
   const json = page.locator('#configTextarea');
   const config = JSON.parse(await json.inputValue());
   Object.assign(config.disclaimer.pdf, { padding: '0pt', fontSize: '48pt', position: 'bottom' });
   config.disclaimer.text = 'gyq';
   await json.fill(JSON.stringify(config));
-  await page.getByRole('button', { name: 'Konfiguration speichern' }).click();
+  await page.getByRole('button', { name: 'Save configuration' }).click();
   const buffer = Buffer.from(await doc.save());
   await page.locator('#fileInput').setInputFiles({ name: 'descenders.pdf', mimeType: 'application/pdf', buffer });
   await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');

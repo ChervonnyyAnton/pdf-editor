@@ -1,14 +1,14 @@
 # R&R + V&V Rules — PDF Editor
 
 > **Cycle ID:** RR-PDF-EDITOR-001
-> **Artifact:** `apps/pdf-editor/index.html`
-> **Reference:** `apps/pdf-editor/config.json`, `apps/pdf-editor/config-schema.json`
-> **Method:** Verification (structural checks) + Validation (manual test scenarios)
-> **Ruleset:** Version 1.0.0
+> **Artifact:** `index.html`
+> **Reference:** `config.json`, `config-schema.json`
+> **Method:** Structural verification and manual validation
 
----
 
-## 1. Verification Gates (Structural Checks)
+The [acceptance criteria](docs/specification.md) and [test evidence protocol](docs/test-evidence.md) define the release checks and how to record results. Use the scenarios below for a manual pass.
+
+## Structural checks
 
 ### VG-01: Static GitHub Pages Build
 | Check | Expected | Verification |
@@ -21,10 +21,10 @@
 ### VG-02: Config-Driven Architecture
 | Check | Expected | Verification |
 |-------|----------|--------------|
-| Config embedded | JSON object in JS | `grep` for config variable |
+| Config embedded | JSON in the HTML document | Inspect the `defaultConfig` script element. |
 | Config editable | Editor UI present | Config editor code present |
 | Config saved to localStorage | Persistence works | `localStorage.setItem` found |
-| Config validated on save | Schema validation | JSON Schema validation code |
+| Config validated on save | The active configuration survives invalid input | Exercise valid and invalid input through Save configuration. |
 | Dynamic UI from config | No hardcoded editor options | Dynamic editor setup |
 
 ### VG-03: PDF Upload
@@ -42,7 +42,7 @@
 | Canvas rendering | PDF rendered to canvas | PDF.js page rendering |
 | Page navigation | Prev/Next buttons | Navigation UI + logic |
 | Zoom controls | Zoom in/out | Zoom UI + logic |
-| A4 proportions | Correct aspect ratio | Page dimensions correct |
+| Page geometry | The preview follows the source page CropBox and rotation | Open fixtures with different page sizes, cropping, and rotation. |
 
 ### VG-05: Text Editing
 | Check | Expected | Verification |
@@ -59,7 +59,6 @@
 |-------|----------|--------------|
 | Highlight tool | Enabled via config | `editor.annotations.highlight.enabled` |
 | Underline tool | Enabled via config | `editor.annotations.underline.enabled` |
-| Comment tool | Enabled via config | `editor.annotations.comment.enabled` |
 | Shape tools | Enabled via config | `editor.annotations.shape.enabled` |
 | Annotation rendering | Annotations in output | pdf-lib annotation drawing |
 
@@ -77,36 +76,33 @@
 | PDFDocument.save() | Modified PDF saved | `pdfDoc.save()` call |
 | Blob creation | Blob URL for download | `Blob` + `URL.createObjectURL` |
 | Download trigger | `<a download>` or `window.open` | Download mechanism present |
-| Original content preserved | Unmodified content intact | Only additions, no removal |
+| Source preservation | An unchanged file exports byte for byte with the disclaimer disabled. Edited PDF fixtures preserve content, forms, and attachments. Edited signed PDFs require confirmation before removing invalidated signatures. | Compare hashes for a no-op export and inspect edited fixtures. |
 
 ### VG-09: Error Handling
 | Check | Expected | Verification |
 |-------|----------|--------------|
-| `safe()` wrapper | Critical functions wrapped | `function safe(fn, name)` |
-| Global error listener | Error handling | `window.addEventListener('error')` |
-| Unhandled rejection | Promise rejection handling | `unhandledrejection` listener |
-| Toast notifications | User feedback | `showToast()` for errors |
-| No silent failures | All errors logged | Console + debug panel |
+| File, render, and export failures | The editor reports the error and permits recovery | Exercise an invalid file, preview failure, and export retry. |
+| Notifications | The editor reports actionable failures in a live region | Inspect the status after invalid input. |
 
 ### VG-10: Debug Mode
 | Check | Expected | Verification |
 |-------|----------|--------------|
-| Debug toggle | Button in header | `toggleDebug()` function |
+| Debug toggle | Button in header | Toggle Debug and inspect the panel. |
 | Debug panel | Internal panel | `#debugPanel` element |
 | URL param | `?debug=true` | URLSearchParams check |
-| Dual output | Panel + console.log | `logDebug()` writes both |
+| Diagnostic events | Bounded timestamped log | Open a PDF with Debug enabled and inspect the panel. |
 
 ### VG-11: Accessibility
 | Check | Expected | Verification |
 |-------|----------|--------------|
 | ARIA labels | All interactive elements | `aria-label` on inputs, buttons |
-| Skip link | "Zum Inhalt springen" | Skip link present |
+| Skip link | **Skip to content** | Skip link present |
 | Focus-visible | Outline on focus | `:focus-visible` CSS rule |
 | Semantic roles | `role` attributes | `role="form"`, `role="main"` |
 
 ---
 
-## 2. Validation Scenarios (Manual Tests)
+## Manual validation scenarios
 
 ### VS-01: Basic Upload — Flow
 | Step | Expected | Result |
@@ -122,7 +118,7 @@
 | Step | Expected | Result |
 |------|----------|--------|
 | 1. Select text tool | Text tool active | |
-| 2. Click on PDF | Text input appears | |
+| 2. Click on PDF | Text placement point appears | |
 | 3. Enter text | Text entered | |
 | 4. Select font/size/color | Options from config | |
 | 5. Confirm | Text placed on PDF | |
@@ -137,14 +133,13 @@
 | 3. Preview | Highlight visible | |
 | 4. Download | Highlight in PDF | |
 
-### VS-04: Add Comment
+### VS-04: Add a shape
 | Step | Expected | Result |
 |------|----------|--------|
-| 1. Select comment tool | Comment tool active | |
-| 2. Click on PDF | Comment appears | |
-| 3. Enter comment text | Text input | |
-| 4. Preview | Comment visible | |
-| 5. Download | Comment in PDF | |
+| 1. Choose Shape and select an arrow | Shape tool is active | |
+| 2. Place the start and end points | An arrow shows in the preview | |
+| 3. Download and reopen the output | The arrow is visible on the edited page | |
+| 4. Undo the annotation | The arrow disappears | |
 
 ### VS-05: Disclaimer Overlay
 | Step | Expected | Result |
@@ -167,7 +162,7 @@
 | Step | Expected | Result |
 |------|----------|--------|
 | 1. Upload non-PDF file | Error shown, file rejected | |
-| 2. Upload oversized file | Error shown (max 50MB) | |
+| 2. Upload oversized file | Error shown (max 50 MiB) | |
 | 3. Invalid config JSON | Validation error, no crash | |
 | 4. pdf-lib failure | Error toast, app continues | |
 
@@ -176,16 +171,15 @@
 |------|----------|--------|
 | 1. Activate debug | Panel appears | |
 | 2. Upload PDF | Log entry in panel | |
-| 3. Add text | Log entry with details | |
-| 4. Download PDF | Log entry with filename | |
-| 5. Console check | All logs in DevTools | |
+| 3. Choose Text tool | The log includes the selected tool | |
+| 4. Try to open a corrupt PDF | The log includes the opening error | |
 
 ### VS-09: Reset
 | Step | Expected | Result |
 |------|----------|--------|
 | 1. Make changes | PDF modified | |
 | 2. Click reset | PDF unloaded | |
-| 3. Preview empty | "No PDF loaded" shown | |
+| 3. Preview empty | Upload prompt is shown | |
 | 4. Toast shown | Success notification | |
 
 ### VS-10: Accessibility
@@ -195,36 +189,3 @@
 | 2. Screen reader | Labels announced | |
 | 3. Focus-visible | Outline visible | |
 | 4. ARIA labels | All elements labeled | |
-
----
-
-## 3. Quality Gates Summary
-
-| Gate | Weight | Status |
-|------|--------|--------|
-| Single-File Architecture | 10 | |
-| Config-Driven | 15 | |
-| PDF Upload | 10 | |
-| PDF Rendering | 10 | |
-| Text Editing | 15 | |
-| Annotations | 10 | |
-| Disclaimer | 10 | |
-| PDF Export | 10 | |
-| Error Handling | 10 | |
-| Debug Mode | 5 | |
-| Accessibility | 5 | |
-| **Total** | **110** | |
-
-**Pass Criteria:** 88/110 gates PASS, no critical gates failing.
-
----
-
-## 4. Cycle Log
-
-| Cycle | Date | Checks | Issues | Status |
-|-------|------|--------|--------|--------|
-| 001 | TBD | TBD | TBD | TBD |
-
----
-
-*Config-driven. Client-side. Zero server.* ✅

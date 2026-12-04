@@ -6,6 +6,7 @@
   ],
   "QA-N02": {"proof":"pages"},
   "QA-N03": [
+    "a confirmed text anchor retains its exported PDF coordinates across resize and zoom",
     {"title":"opens and downloads an unmodified PDF byte-for-byte at phone width using only the app origin","projects":["chromium","firefox","webkit"]},
     {"title":"exports Unicode text and the enabled disclaimer, and lets users undo the text","projects":["chromium","firefox","webkit"]},
     {"title":"two-click shapes and styled text export at phone width","projects":["chromium","firefox","webkit"]}
@@ -22,6 +23,11 @@
   "QA-N08": {"proof":"traceability"},
   "QA-N09": {"proof":"functions"},
   "QA-N10": [
+    "existing multiply-blend highlight leaves added black text visible",
+    "preserves Widget and blocks a completely obscured edit while allowing visible additions",
+    "preserves Stamp and blocks a completely obscured edit while allowing visible additions",
+    "preserves Square and blocks a completely obscured edit while allowing visible additions",
+    "a confirmed text anchor retains its exported PDF coordinates across resize and zoom",
     "renders original content and keeps edits across page changes, rotation and repeat exports",
     "round-trips a form value, attachment and metadata through a page edit",
     "drag and drop, zoom, refresh and undo preserve all exported shape geometries",

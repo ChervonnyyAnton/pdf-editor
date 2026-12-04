@@ -87,7 +87,7 @@ test('drag and drop, zoom, refresh and undo preserve all exported shape geometri
   await page.locator('[data-tool=underline]').click();
   await page.locator('#annotationColor').fill('#cc00cc');
   await drag([.12, .60, .38, .64]);
-  await page.getByRole('button', { name: 'Vorschau aktualisieren' }).click();
+  await page.getByRole('button', { name: 'Refresh preview' }).click();
   await expect(canvas).toHaveAttribute('data-page', '1');
 
   const points: Sample[] = [[.10, .25, 'red'], [.58, .15, 'blue'], [.715, .48, 'green'], [.25, .64, 'purple']];
@@ -100,14 +100,14 @@ test('drag and drop, zoom, refresh and undo preserve all exported shape geometri
 
 test('configured banner width, padding, background and opacity survive PDF export', async ({ page }) => {
   await page.goto('./');
-  await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Edit configuration' }).click();
   const textarea = page.locator('#configTextarea');
   const config = JSON.parse(await textarea.inputValue());
   Object.assign(config.disclaimer.pdf, {
     position: 'bottom', color: '#cc00cc', bgColor: 'lime', opacity: .5, padding: '8mm', width: '50%',
   });
   await textarea.fill(JSON.stringify(config));
-  await page.getByRole('button', { name: 'Konfiguration speichern' }).click();
+  await page.getByRole('button', { name: 'Save configuration' }).click();
   await page.locator('#fileInput').setInputFiles({
     name: 'banner.pdf', mimeType: 'application/pdf', buffer: await sourcePdf(),
   });
@@ -119,14 +119,14 @@ test('configured banner width, padding, background and opacity survive PDF expor
 
 test('composes a CSS banner background alpha with its PDF opacity', async ({ page }) => {
   await page.goto('./');
-  await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Edit configuration' }).click();
   const textarea = page.locator('#configTextarea');
   const config = JSON.parse(await textarea.inputValue());
   Object.assign(config.disclaimer.pdf, {
     bgColor: 'rgba(0, 255, 0, 0.75)', opacity: 2 / 3, padding: '20pt',
   });
   await textarea.fill(JSON.stringify(config));
-  await page.getByRole('button', { name: 'Konfiguration speichern' }).click();
+  await page.getByRole('button', { name: 'Save configuration' }).click();
   await page.locator('#fileInput').setInputFiles({
     name: 'translucent.pdf', mimeType: 'application/pdf', buffer: await sourcePdf(),
   });
@@ -162,7 +162,7 @@ test('two-click shapes and styled text export at phone width', async ({ page }) 
   await page.locator('#textColor').fill('#0000ee');
   await page.locator('#textInput').fill('MMMM');
   await clickCanvas(.20, .60);
-  await page.getByRole('button', { name: 'Text auf PDF anwenden' }).click();
+  await page.getByRole('button', { name: 'Apply text to PDF' }).click();
   await expect(page.locator('#textInput')).toHaveValue('');
   const bytes = await downloadPdf(page);
   const document = await PDFDocument.load(bytes);

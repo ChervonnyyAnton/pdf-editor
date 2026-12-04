@@ -39,7 +39,7 @@ if (files.length) test('independent Poppler corpus retains text, fonts and untou
     const note = 'QA Appendix';
     await page.locator('#textInput').fill(note);
     const editStarted = performance.now();
-    await page.getByRole('button', { name: 'Text auf PDF anwenden' }).click();
+    await page.getByRole('button', { name: 'Apply text to PDF' }).click();
     await expect(page.locator('#textInput')).toHaveValue('');
     await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
     const editedRasterMs = Math.round(performance.now() - editStarted);
@@ -70,7 +70,7 @@ if (files.length) test('independent Poppler corpus retains text, fonts and untou
   const encrypted = process.env.PDF_EDITOR_ENCRYPTED;
   if (encrypted) {
     await page.locator('#fileInput').setInputFiles(encrypted);
-    await expect(page.locator('.toast.error').last()).toContainText('Passwortgeschützte');
+    await expect(page.locator('.toast.error').last()).toContainText('Password-protected');
     await expect(page.locator('#fileName')).toHaveText(basename(files.at(-1)!));
   }
   const report = { url: page.url(), browser: browser.browserType().name() + ' ' + browser.version(), poppler: spawnSync('pdftoppm', ['-v'], { encoding: 'utf8' }).stderr.split('\n')[0],

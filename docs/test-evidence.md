@@ -1,10 +1,10 @@
-# Воспроизведение и чтение отчётов
+# Reproduce and inspect the evidence
 
-Требования с критериями приёмки зафиксированы в [спецификации приложения](specification.md) и [общей спецификации](common-requirements.md). Файлы `tests/requirements-app.json` и `tests/requirements-common.json` связывают каждый ID с конкретными тестами Playwright и, где необходимо, с отдельным результатом нагрузки или публичного релиза.
+Acceptance criteria are recorded in the [application specification](specification.md) and [shared requirements](common-requirements.md). The files `tests/requirements-app.json` and `tests/requirements-common.json` map requirement IDs to Playwright tests and, where needed, load test or publication evidence.
 
-## Локальная проверка
+## Local verification
 
-Нужны Node.js 24, Chromium, Firefox и WebKit для Playwright, k6 1.3.0 и утилиты Poppler. Подготовка на Ubuntu и запуск из корня проекта:
+The required environment includes Node.js 24, Chromium, Firefox, and WebKit for Playwright, k6 1.3.0, and Poppler. From the project root on Ubuntu:
 
 ```sh
 npm ci --omit=optional
@@ -17,24 +17,24 @@ npm run perf
 npm run verify:evidence
 ```
 
-Playwright поднимает статический стенд в подпапке проекта. Istanbul добавляет счётчики к собственному коду в ответах локального Chromium. В каталог GitHub Pages записывается исходный код сборки. При анализе инструмент сначала создаёт статический список функций со счётчиками, равными нулю, затем объединяет его со снимками из прошедших проверок.
+Playwright serves the app under its project subpath. Istanbul instruments first-party code in responses to local Chromium. The GitHub Pages build contains the original, uninstrumented source. The analyzer starts with the static list of functions at zero and merges snapshots from passing tests.
 
-- `reports/build-tests.json` хранит точные сценарии, движки, статусы, длительности и повторные попытки.
-- `reports/function-coverage.json` связывает каждое определение с файлом, строкой, столбцом, счётчиком и названиями прошедших тестов. В `reports/istanbul-coverage.json` находятся исходные карты и счётчики Istanbul.
-- `reports/requirements-build.json` показывает статус каждого ID и результаты связанных проверок. `pending-pages` означает, что локальная часть прошла и ожидает проверку опубликованной ревизии.
-- `reports/k6/result.json` и `reports/k6/performance.html` содержат результаты 25-секундного профиля отдачи HTML и проверку целевых порогов.
+- `reports/build-tests.json` records tests, engines, outcomes, runtimes, and retries.
+- `reports/function-coverage.json` links definitions to their files, lines, columns, execution counts, and passing tests. `reports/istanbul-coverage.json` contains the original maps and counters.
+- `reports/requirements-build.json` gives each requirement's status and supporting results. `pending-pages` indicates that local verification passed and the published revision awaits verification.
+- `reports/k6/result.json` and `reports/k6/performance.html` contain the 25-second HTTP profile and its threshold checks.
 
-Перезапуск отдельных тестов Playwright очищает их каталог вывода. Для независимого запуска используйте `--output` и передайте этот каталог как `PDF_COVERAGE_DIR` анализатору. Команда `npm run verify:evidence -- --coverage` проверяет четыре метрики кода без проверок приёмки и публикации. Она печатает координаты каждого непокрытого оператора, функции и исхода ветви.
+Playwright clears the selected output directory on each run. Give focused reruns their own `--output` and pass that directory to the analyzer with `PDF_COVERAGE_DIR`. The command `npm run verify:evidence -- --coverage` checks the four code coverage metrics independently of acceptance and publication checks. It lists the source locations of uncovered statements, functions, and branches.
 
-## Проверка опубликованной ревизии
+## Verify the published revision
 
-GitHub Actions публикует артефакт после тестов, измерения k6 и проверки 100% функций, строк, операторов и ветвей. После публикации отдельное задание повторяет матрицу на URL деплоя. В каждом из трёх браузерных проектов проверяется целостность публичного HTML и ресурсов по SHA-256, затем сохраняются примеры скачанных и проверенных PDF. Итоговые артефакты прогона доступны как `build-evidence`, `coverage-evidence` и `public-pdf-samples`.
+GitHub Actions publishes the artifact after tests, k6, and the 100% threshold for functions, lines, statements, and branches. A separate job reruns the matrix on the deployment URL. Each browser project checks SHA-256 integrity of the public HTML and assets, then preserves verified sample PDF downloads. Workflow artifacts include `build-evidence`, `coverage-evidence`, and `public-pdf-samples`.
 
-`reports/requirements-final.json` подтверждает локальные и релизные критерии. Проверка завершится ошибкой, если какой-либо заявленный ID останется открытым либо хотя бы одна из четырёх метрик окажется ниже 100%. Проверка сверяет исходные карты и пересчитывает результат из счётчиков, включая публичный этап. Матрица браузеров, правила доступности и контрольный корпус PDF задают границы доказательств.
+`reports/requirements-final.json` records local and release criteria. Verification fails if a declared requirement remains open or one of the four coverage metrics falls below 100%. The verification compares original maps and recalculates results from counters, including the public verification stage. The browsers, accessibility rules, and fixture corpus define the evidence scope.
 
-## Внешний корпус PDF Editor
+## External PDF corpus
 
-Сценарий `tests/corpus-editor.spec.ts` принимает собственные контрольные PDF, открывает их в браузере, сравнивает байты немодифицированного скачивания, добавляет надпись и затем сопоставляет текст, гарнитуры и растры нетронутых страниц средствами Poppler. Файлы передаются путями через переменные окружения:
+`tests/corpus-editor.spec.ts` accepts additional PDFs, opens them in the browser, compares the unchanged download byte for byte, and adds a text annotation. It then uses Poppler to compare text, fonts, and rasters of unmodified pages. Pass paths through these environment variables:
 
 ```sh
 PDF_EDITOR_CORPUS='["/path/to/first.pdf","/path/to/second.pdf"]' \
@@ -42,4 +42,4 @@ PDF_EDITOR_ENCRYPTED=/path/to/encrypted.pdf \
 npx playwright test tests/corpus-editor.spec.ts --project=chromium
 ```
 
-Протокол `corpus-evidence.json` сохраняет SHA-256 входов, экспортов и растров каждой неизменённой страницы. Стандартная матрица использует небольшие воспроизводимые PDF, создаваемые в тестах, и отдельный тестовый защищённый PDF.
+`corpus-evidence.json` records SHA-256 hashes of the inputs, exports, and rasters from each unchanged page. The default matrix uses small reproducible PDFs created by tests and a separate encrypted fixture.
