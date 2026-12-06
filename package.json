@@ -1,6 +1,6 @@
 {
   "name": "pdf-editor",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "description": "Config-driven PDF editor — annotate and edit PDFs",
   "scripts": {
     "lint": "node lint.js",

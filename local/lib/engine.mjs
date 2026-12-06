@@ -159,6 +159,10 @@ async function editOperation(page, op, number) {
     }
     if (shape) await selectOption(page, 'Shape type', shape);
     if (op.color !== undefined) await page.getByLabel('Choose annotation color').fill(op.color);
+    if (op.type === 'rectangle' || op.type === 'ellipse') {
+        await page.getByLabel('Shape fill').selectOption(op.fillColor === undefined ? 'none' : op.fillColor === 'same' ? 'same' : 'custom');
+        if (op.fillColor?.startsWith('#')) await page.getByLabel('Choose fill color').fill(op.fillColor);
+    }
     await clickPoint(page, op.from);
     await clickPoint(page, op.to);
     await status(page, { since, number });

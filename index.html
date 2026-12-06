@@ -692,6 +692,21 @@
                         </select>
                     </div>
                 </div>
+                <div class="form-row" id="shapeFillGroup" style="display:none;">
+                    <div class="form-group">
+                        <label for="shapeFill">Fill</label>
+                        <select id="shapeFill" aria-label="Shape fill">
+                            <option value="none">No fill</option>
+                            <option value="same">Same as outline</option>
+                            <option value="custom">Other color</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="fillColorGroup" style="display:none;">
+                        <label for="fillColor">Fill color</label>
+                        <input type="color" id="fillColor" value="#c7d2fe"
+                               aria-label="Choose fill color">
+                    </div>
+                </div>
                 <p id="annotationPlacementHelp" style="font-size:0.72rem;color:var(--text-muted);margin:0;">
                     Drag on the page or click the start and end points. With the keyboard, use the arrows to move and Enter to confirm each point. Hold Shift for larger steps or press Escape to cancel.
                 </p>

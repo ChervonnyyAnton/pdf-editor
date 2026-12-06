@@ -98,6 +98,47 @@ test('drag and drop, zoom, refresh and undo preserve all exported shape geometri
   expect(await inspectExport(page, await downloadPdf(page), 1, points)).toEqual([true, true, true, false]);
 });
 
+test('rectangles and ellipses export no fill, the outline color, or another fill color', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#disclaimerCheckbox').uncheck();
+  await page.locator('#fileInput').setInputFiles({ name: 'fill.pdf', mimeType: 'application/pdf', buffer: await sourcePdf() });
+  const canvas = page.locator('#pdfCanvas');
+  await expect(canvas).toHaveAttribute('data-page', '1');
+  const fill = page.getByLabel('Shape fill');
+  const fillColor = page.getByLabel('Choose fill color');
+  await page.locator('[data-tool=highlight]').click();
+  await expect(fill).toBeHidden();
+  await page.locator('[data-tool=shape]').click();
+  await expect(fill).toBeVisible();
+  await expect(fill).toHaveValue('none');
+  await expect(fillColor).toBeHidden();
+  await page.locator('#shapeType').selectOption('arrow');
+  await expect(fill).toBeHidden();
+
+  const drag = async ([x1, y1, x2, y2]: number[]) => {
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width * x1, box.y + box.height * y1);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * x2, box.y + box.height * y2, { steps: 3 });
+    await page.mouse.up();
+    await expect(canvas).toHaveAttribute('data-page', '1');
+  };
+  for (const [shape, color, mode, points] of [
+    ['rect', '#dd0000', 'same', [.10, .15, .32, .36]],
+    ['circle', '#00a000', 'custom', [.46, .15, .70, .36]],
+    ['rect', '#cc00cc', 'none', [.10, .60, .32, .85]],
+  ] as const) {
+    await page.locator('#shapeType').selectOption(shape);
+    await page.locator('#annotationColor').fill(color);
+    await fill.selectOption(mode);
+    await expect(fillColor).toBeVisible({ visible: mode === 'custom' });
+    if (mode === 'custom') await fillColor.fill('#0000ee');
+    await drag([...points]);
+  }
+  const centers: Sample[] = [[.21, .255, 'red'], [.58, .255, 'blue'], [.21, .725, 'purple'], [.10, .725, 'purple']];
+  expect(await inspectExport(page, await downloadPdf(page), 1, centers)).toEqual([true, true, false, true]);
+});
+
 test('configured banner width, padding, background and opacity survive PDF export', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'Edit configuration' }).click();

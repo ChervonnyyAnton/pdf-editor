@@ -18,7 +18,7 @@ Choose **Text tool**, click a point in the preview, and enter your text. The sel
 | --- | --- |
 | **Highlight** | Drag a rectangle or click its start and end points. |
 | **Underline** | Choose the start and end points of an underline. |
-| **Shape** | Choose a rectangle, ellipse, or arrow, then place its start and end points. |
+| **Shape** | Choose a rectangle, ellipse, or arrow, then place its start and end points. For a rectangle or ellipse, **Fill** chooses no fill, the outline color, or **Other color** with its own **Fill color**. |
 | **Rotate page** | Rotate the current page by 90 degrees. |
 | **Undo last annotation** | Undo the most recent text or annotation. |
 

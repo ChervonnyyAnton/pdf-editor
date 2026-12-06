@@ -35,7 +35,7 @@ export async function serveMcp(version) {
         annotations: { readOnlyHint: true, openWorldHint: false },
     }, handler(inspectPDF));
     server.registerTool('pdf_editor_edit', {
-        description: 'Apply an ordered plan of text additions, highlights, underlines, shapes, rotations, or undo to a local PDF. Write a new PDF at output. Keep allowRemoveSignatures false unless the owner explicitly approves signature removal.',
+        description: 'Apply an ordered plan of text additions, highlights, underlines, shapes, rotations, or undo to a local PDF. Rectangles and ellipses accept an optional fillColor (#RRGGBB, or "same" for the outline color). Write a new PDF at output. Keep allowRemoveSignatures false unless the owner explicitly approves signature removal.',
         inputSchema: editInput,
         outputSchema: z.object({ output: z.string(), pages: z.number(), operations: z.number() }),
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },

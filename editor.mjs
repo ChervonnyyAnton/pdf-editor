@@ -147,6 +147,7 @@ function applyConfig({ resetZoom = false } = {}) {
 
     const shapeLabels = { rect: 'Rectangle', circle: 'Ellipse', arrow: 'Arrow' };
     addOptions(byId('shapeType'), config.editor.annotations.shape.types.map(type => [type, shapeLabels[type]]));
+    updateFillOptions();
     for (const button of toolButtons) {
         const tool = button.dataset.tool;
         const settings = tool === 'text' ? text : config.editor.annotations[tool];
@@ -590,10 +591,13 @@ async function drawEdit(document, page, cache, edit) {
     const height = Math.abs(start.y - end.y);
     if (edit.type === 'highlight') {
         page.drawRectangle({ x, y, width, height, color, opacity: edit.opacity });
-    } else if (edit.shape === 'circle') {
-        page.drawEllipse({ x: x + width / 2, y: y + height / 2, xScale: width / 2, yScale: height / 2, borderColor: color, borderWidth: 2 / edit.unit });
+        return;
+    }
+    const outline = { borderColor: color, borderWidth: 2 / edit.unit, color: edit.fill && pdfColor(edit.fill) };
+    if (edit.shape === 'circle') {
+        page.drawEllipse({ x: x + width / 2, y: y + height / 2, xScale: width / 2, yScale: height / 2, ...outline });
     } else {
-        page.drawRectangle({ x, y, width, height, borderColor: color, borderWidth: 2 / edit.unit });
+        page.drawRectangle({ x, y, width, height, ...outline });
     }
 }
 
@@ -888,12 +892,19 @@ function selectTool(tool, announce = false) {
     byId('cardTextOptions').style.display = tool === 'text' ? 'block' : 'none';
     byId('cardAnnotationOptions').style.display = ['highlight', 'underline', 'shape'].includes(tool) ? 'block' : 'none';
     byId('shapeTypeGroup').style.display = tool === 'shape' ? 'block' : 'none';
+    updateFillOptions();
     const annotation = config.editor.annotations[tool];
     if (annotation) byId('annotationColor').value = colorValue(annotation.defaultColor, '#000000');
     paper.className = 'preview-paper tool-' + tool;
     canvas.tabIndex = tool === 'select' ? -1 : 0;
     canvas.setAttribute('aria-describedby', tool === 'text' ? 'textPlacementHelp' : 'annotationPlacementHelp');
     if (announce) log('Tool: ' + tools[tool]);
+}
+
+function updateFillOptions() {
+    const closed = currentTool === 'shape' && byId('shapeType').value !== 'arrow';
+    byId('shapeFillGroup').style.display = closed ? '' : 'none';
+    byId('fillColorGroup').style.display = byId('shapeFill').value === 'custom' ? '' : 'none';
 }
 
 function navigate(delta) {
@@ -994,9 +1005,11 @@ function placeAnnotation(start, end) {
         return true;
     }
     const opacity = config.editor.annotations.highlight.opacity;
+    const color = byId('annotationColor').value;
+    const fillMode = currentTool === 'shape' && shape !== 'arrow' ? byId('shapeFill').value : 'none';
     session.edits.push({
-        type: currentTool, shape, page, unit,
-        color: byId('annotationColor').value,
+        type: currentTool, shape, page, unit, color,
+        fill: { same: color, custom: byId('fillColor').value }[fillMode],
         opacity: typeof opacity === 'number' ? Math.max(0, Math.min(1, opacity)) : 0.4,
         start: point(viewport, start.x, start.y),
         end: point(viewport, end.x, end.y)
@@ -1234,6 +1247,7 @@ for (const id of ['disclaimerCheckbox', 'disclaimerPosition', 'disclaimerColor',
     });
 }
 byId('disclaimerText').addEventListener('input', updateDisclaimerLabel);
+for (const id of ['shapeType', 'shapeFill']) byId(id).addEventListener('change', updateFillOptions);
 byId('zoomSelect').addEventListener('change', event => {
     zoom = event.target.value;
     void renderPDFPreview({ keepTextAnchor: true });

@@ -110,7 +110,8 @@
     "two-click shapes and styled text export at phone width",
     "a keyboard user can place a highlight, undo it and export the original bytes",
     "keyboard placement announces coordinates and clears interrupted or secondary gestures",
-    "a diagram gesture below the threshold stays pending and a reversed arrow keeps both head strokes"
+    "a diagram gesture below the threshold stays pending and a reversed arrow keeps both head strokes",
+    "rectangles and ellipses export no fill, the outline color, or another fill color"
   ],
   "E-F10": [
     "a confirmed text anchor retains its exported PDF coordinates across resize and zoom",
