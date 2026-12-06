@@ -95,6 +95,19 @@ test('failed worker HTTP status allows the next file to open and missing file se
   expect((await download(page)).equals(file.buffer)).toBe(true);
 });
 
+test('a page tree that pdf-lib and PDF.js count differently is rejected and keeps the open file', async ({ page }) => {
+  await start(page);
+  const good = await pdf('good.pdf');
+  await ready(page, good);
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < 3; i++) doc.addPage([240, 160]);
+  doc.catalog.Pages().set(PDFName.of('Count'), doc.context.obj(1));
+  await page.locator('#fileInput').setInputFiles({ name: 'damaged.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) });
+  await expect(page.locator('#debugPanel')).toContainText('The PDF page tree is damaged');
+  await expect(page.locator('.toast.error').last()).toContainText('Could not open the PDF');
+  await expect(page.locator('#fileName')).toHaveText('good.pdf');
+});
+
 test('stale controls cannot navigate, write text or download outside their valid state', async ({ page }) => {
   await start(page);
   const downloads: string[] = [];

@@ -486,7 +486,7 @@ test('banner dimensions use physical units and stay inside differently rotated a
   rotated.node.set(PDFName.of('UserUnit'), doc.context.obj(2));
   const input = { name: 'units.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) };
   await open(page, input);
-  for (const width of ['72pt', '96px', '25.4mm', '2.54cm', '1in', 'bad', '999%']) {
+  for (const width of ['72pt', '96px', '25.4mm', '2.54cm', '1in', '999%']) {
     await configure(page, config => {
       config.disclaimer.enabled = true;
       config.disclaimer.text = 'X🚫\uFE0F\u0000';
@@ -498,7 +498,7 @@ test('banner dimensions use physical units and stay inside differently rotated a
     });
     const bytes = (await download(page)).bytes;
     const pdf = await PDFDocument.load(bytes);
-    const fallback = width === 'bad' || width === '999%';
+    const fallback = width === '999%';
     for (let index = 0; index < 2; index++) {
       const content = streams(pdf, index);
       const expectedWidth = index === 0 ? (fallback ? 392 : 72) : (fallback ? 96 : 36);

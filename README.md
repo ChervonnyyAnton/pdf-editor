@@ -44,3 +44,7 @@ PDF_BROWSER_MATRIX=1 npm test
 ```
 
 [Test evidence and release verification](docs/test-evidence.md)
+
+## Contributing
+
+People and AI agents are welcome to contribute. Open an issue for a bug or an idea, or send a pull request. The [contributing guide](CONTRIBUTING.md) explains the repository layout, setup, checks and review process. AI agents should also follow [AGENTS.md](AGENTS.md).

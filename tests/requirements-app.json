@@ -39,7 +39,8 @@
     "replacement wins while the previous file is still parsing",
     "a late parse failure cannot affect the replacement PDF",
     "a replacement selected during worker download opens exactly once",
-    "a superseded first-page read cannot install its old session"
+    "a superseded first-page read cannot install its old session",
+    "a page tree that pdf-lib and PDF.js count differently is rejected and keeps the open file"
   ],
   "E-F04": [
     "7.1 — page nav card is hidden before upload",

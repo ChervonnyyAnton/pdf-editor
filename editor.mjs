@@ -305,6 +305,8 @@ async function loadFile(file) {
         if (request !== uploadVersion) return;
         task = uploadTask = openPDF(bytes);
         const source = await task.promise;
+        // pdf-lib edits and PDF.js previews the file; a damaged page tree can make them disagree.
+        if (source.numPages !== document.getPageCount()) throw new Error('The PDF page tree is damaged');
         await source.getPage(1);
         if (request !== uploadVersion) return;
         uploadTask = undefined;

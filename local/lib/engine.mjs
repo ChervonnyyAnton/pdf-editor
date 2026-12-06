@@ -31,7 +31,7 @@ async function outputPath(output) {
         if (error.code !== 'ENOENT') throw error;
     });
     if (existing) throw new Error(`Output already exists: ${file}`);
-    if (!(await stat(path.dirname(file))).isDirectory()) throw new Error('The output directory must already exist.');
+    if (!(await stat(path.dirname(file)).catch(() => undefined))?.isDirectory()) throw new Error('The output directory must already exist.');
     return file;
 }
 

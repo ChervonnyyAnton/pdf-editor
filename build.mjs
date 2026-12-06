@@ -1,4 +1,5 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { validator } from '@exodus/schemasafe';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,4 +41,9 @@ for (const [name, source] of assets) {
 
 const schema = JSON.parse(await readFile(path.join(root, 'config-schema.json'), 'utf8'));
 const validate = validator(schema, { includeErrors: true });
+// The browser uses the embedded default; the CLI and MCP report config.json. Keep them identical and valid.
+const embedded = /<script[^>]*id="defaultConfig"[^>]*>([\s\S]*?)<\/script>/.exec(await readFile(path.join(root, 'index.html'), 'utf8'));
+const published = JSON.parse(await readFile(path.join(root, 'config.json'), 'utf8'));
+if (!embedded || !isDeepStrictEqual(JSON.parse(embedded[1]), published)) throw new Error('index.html defaultConfig differs from config.json');
+if (!validate(published)) throw new Error('config.json does not match config-schema.json: ' + JSON.stringify(validate.errors));
 await writeFile(path.join(output, 'assets', 'validate-config.mjs'), 'export default ' + validate.toModule() + '\n');

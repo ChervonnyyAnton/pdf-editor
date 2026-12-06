@@ -41,6 +41,19 @@
             line-height: 1.5;
         }
 
+        /* ── Footer ─────────────────────────────────────── */
+        .app-footer {
+            flex-shrink: 0;
+            padding: 0.5rem 1.5rem;
+            border-top: 1px solid var(--border);
+            background: #fff;
+            color: #4b5563;
+            font-size: 0.8rem;
+            text-align: center;
+            overflow-wrap: anywhere;
+        }
+        .app-footer a { color: inherit; font-weight: 600; text-decoration: underline; }
+
         /* ── Header ─────────────────────────────────────── */
         .app-header {
             background: linear-gradient(135deg, #1a2e1a 0%, var(--primary-dark) 100%);
@@ -558,7 +571,7 @@
 
         /* ── Print ──────────────────────────────────────── */
         @media print {
-            .sidebar, .app-header, .btn-row, .debug-panel, #toast-container, .config-editor {
+            .sidebar, .app-header, .app-footer, .btn-row, .debug-panel, #toast-container, .config-editor {
                 display: none !important;
             }
             .app-layout { min-height: 0; }
@@ -829,6 +842,13 @@
             </div>
         </main>
     </div>
+
+    <footer class="app-footer">
+        © 2026 Anton Chervonnyy · PDF Editor.
+        <a href="https://github.com/ChervonnyyAnton/pdf-editor" target="_blank" rel="noopener">Join the development on GitHub</a>:
+        issues, ideas and pull requests from people and AI agents are welcome.
+        <a href="https://github.com/ChervonnyyAnton/pdf-editor/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">How to contribute</a>
+    </footer>
 
     <!-- Toast container -->
     <div id="toast-container" aria-live="polite" aria-atomic="true" role="status"></div>

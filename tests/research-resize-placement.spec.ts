@@ -58,6 +58,10 @@ test('rejects invalid configuration types atomically and applies the locked zoom
     [{ ...active, disclaimer: { text: 'Bad notice', enabled: 'false' } }, '#/disclaimer/enabled'],
     [{ ...active, editor: { page: { zoom: 'false' } } }, '#/editor/page/zoom'],
     [{ ...active, editor: { annotations: { highlight: { opacity: '1' } } } }, '#/editor/annotations/highlight/opacity'],
+    [{ ...active, editor: { text: { defaultColor: 'red' } } }, '#/editor/text/defaultColor'],
+    [{ ...active, editor: { text: { defaultFont: 'arial' } } }, '#/editor/text/defaultFont'],
+    [{ ...active, disclaimer: { text: 'Bad notice', pdf: { padding: '2 furlongs' } } }, '#/disclaimer/pdf/padding'],
+    [{ ...active, disclaimer: { text: 'Bad notice', pdf: { width: 'bad' } } }, '#/disclaimer/pdf/width'],
   ] as const) {
     await textarea.fill(JSON.stringify(invalid));
     await save.click();
