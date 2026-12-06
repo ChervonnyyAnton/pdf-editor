@@ -4,6 +4,14 @@ PDF Editor opens existing PDFs in your browser. You can add text and annotations
 
 [Open PDF Editor](https://chervonnyyanton.github.io/pdf-editor/) · [User guide](HOWTO.md) · [Browser agent workflow](llms.txt)
 
+## Same result everywhere
+
+PDF Editor can be used in four ways: the web app on GitHub Pages, the offline single file, the local CLI and the MCP server for AI agents. They run the same editor code, so only the way you work with it differs. For the same PDF and the same edits, every one of them produces the same file, byte for byte, and the tests check this on every change.
+
+## Offline single file
+
+`pdf-editor.html` is the whole editor in one file, with every library, font and PDF.js resource embedded. Download it from the [latest release](https://github.com/ChervonnyyAnton/pdf-editor/releases/latest) or from [GitHub Pages](https://chervonnyyanton.github.io/pdf-editor/pdf-editor.html), then open it from disk in any current browser. It makes no network requests. Settings saved from a file are stored by the browser for local files, which some browsers share between all local pages or clear.
+
 ## CLI and MCP
 
 Use the bundled browser engine from a terminal or a local MCP client. [Install PDF Editor CLI and MCP](local/README.md)

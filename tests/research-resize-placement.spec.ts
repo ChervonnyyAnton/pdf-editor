@@ -65,7 +65,7 @@ test('rejects invalid configuration types atomically and applies the locked zoom
   ] as const) {
     await textarea.fill(JSON.stringify(invalid));
     await save.click();
-    await expect(page.locator('.toast.error').last()).toContainText(path);
+    await expect(page.locator('#configError')).toContainText(path);
     expect(await page.evaluate(() => localStorage.getItem('pdfEditorConfig'))).toBe(raw);
     await expect(page.locator('#disclaimerText')).toHaveValue('Kept notice');
     await expect(page.locator('#disclaimerCheckbox')).not.toBeChecked();

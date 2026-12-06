@@ -62,7 +62,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
 
   test('1.3 — sidebar has form role', async ({ page }) => {
     await expect(page.locator('#sidebar')).toHaveAttribute('role', 'form');
-    await expect(page.locator('#sidebar')).toHaveAttribute('aria-label', 'Editor tools');
+    await expect(page.locator('#sidebar')).toHaveAttribute('aria-label', 'Document settings');
   });
 
   // ═══════════════════════════════════════════════════════════
@@ -485,18 +485,13 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     expect(content).toContain('"app"');
   });
 
-  test('12.2 — invalid JSON save shows error toast', async ({ page }) => {
-    await clearToasts(page);
+  test('12.2 — invalid JSON save shows an error under the configuration', async ({ page }) => {
     await page.getByRole('button', { name: 'Edit configuration' }).click();
-    await page.waitForTimeout(300);
     const textarea = page.locator('#configTextarea');
-    await textarea.clear();
     await textarea.fill('not valid json {{{');
-    await page.waitForTimeout(300);
     await page.locator('#configEditor button.btn-primary').click();
-    await page.waitForTimeout(500);
-    const errorToast = page.locator('#toast-container .toast.error').first();
-    await expect(errorToast).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('alert')).toContainText('Could not save configuration');
+    await expect(textarea).toHaveAttribute('aria-invalid', 'true');
   });
 
   // ═══════════════════════════════════════════════════════════

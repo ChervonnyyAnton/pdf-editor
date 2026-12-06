@@ -15,7 +15,7 @@ Contributions from people and AI agents are welcome: bug reports, ideas, documen
 | `editor.mjs` | The whole browser application: settings, file intake, preview, placement, text and annotation drawing, disclaimer, export. |
 | `index.html` | Markup, styles and the built-in default configuration (`<script id="defaultConfig">`). |
 | `config.json`, `config-schema.json` | The default configuration (must equal the embedded copy; `npm run build` checks this) and its JSON Schema. |
-| `build.mjs` | Builds the static site in `.pages/pdf-editor/`, copies pinned libraries and compiles the schema validator. |
+| `build.mjs` | Builds the static site in `.pages/pdf-editor/`, copies pinned libraries, compiles the schema validator and writes the offline single file `pdf-editor.html`, which embeds everything. |
 | `local/` | The `pdf-editor` CLI and MCP package. It drives the built site in headless Chromium, so the browser, CLI and MCP produce the same PDF. |
 | `tests/` | Playwright tests, the requirement registries and the evidence and coverage tools. |
 | `docs/` | Specification, function map, review and verification rules. |
@@ -67,7 +67,7 @@ The [test evidence guide](docs/test-evidence.md) describes the full release veri
 
 ## Releases
 
-Maintainers bump the version in `package.json` and `local/package.json`, merge to `main`, then run the **Local package** workflow with **publish** enabled. It tests the package on three operating systems and publishes it as a GitHub release.
+Maintainers bump the version in `package.json`, `local/package.json` and the install links, merge to `main`, then run the **Local package** workflow with **publish** enabled. It tests the package on three operating systems and publishes it with `pdf-editor.html` as a GitHub release.
 
 ## Notes for AI agents
 

@@ -37,6 +37,7 @@ const fileInput = byId('fileInput');
 const uploadZone = byId('uploadZone');
 const toolButtons = Array.from(document.querySelectorAll('[data-tool]'));
 const applyButton = document.querySelector('[aria-label="Apply text to PDF"]');
+const configButton = document.querySelector('[aria-label="Edit configuration"]');
 const defaultConfig = JSON.parse(byId('defaultConfig').textContent);
 const fonts = {
     helvetica: ['Helvetica', StandardFonts.Helvetica],
@@ -47,6 +48,7 @@ const tools = {
     select: 'Select', text: 'Text', highlight: 'Highlight',
     underline: 'Underline', shape: 'Shape'
 };
+const shapeLabels = { rect: 'Rectangle', circle: 'Ellipse', arrow: 'Arrow' };
 
 let config = structuredClone(defaultConfig);
 let session;
@@ -74,7 +76,8 @@ function toast(message, type = 'success') {
     element.textContent = message;
     byId('toast-container').append(element);
     requestAnimationFrame(() => element.classList.add('show'));
-    setTimeout(() => element.remove(), 3300);
+    // Errors and warnings stay long enough to read; success messages are brief.
+    setTimeout(() => element.remove(), type === 'success' ? 3300 : 8000);
 }
 
 function log(message) {
@@ -145,7 +148,6 @@ function applyConfig({ resetZoom = false } = {}) {
     addOptions(byId('textSize'), sizes.map(size => [size, size]), parseInt(text.defaultSize) + 'pt');
     byId('textColor').value = colorValue(text.defaultColor, '#000000');
 
-    const shapeLabels = { rect: 'Rectangle', circle: 'Ellipse', arrow: 'Arrow' };
     addOptions(byId('shapeType'), config.editor.annotations.shape.types.map(type => [type, shapeLabels[type]]));
     updateFillOptions();
     for (const button of toolButtons) {
@@ -172,11 +174,25 @@ function applyConfig({ resetZoom = false } = {}) {
 }
 
 function toggleConfig() {
-    if (byId('configEditor').classList.toggle('visible')) reloadConfig();
+    const open = byId('configEditor').classList.toggle('visible');
+    configButton.setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    reloadConfig();
+    const textarea = byId('configTextarea');
+    textarea.scrollIntoView({ block: 'nearest' });
+    textarea.focus();
 }
 
 function reloadConfig() {
     byId('configTextarea').value = JSON.stringify(config, null, 2);
+    showConfigError('');
+}
+
+function showConfigError(message) {
+    const error = byId('configError');
+    error.textContent = message;
+    error.hidden = !message;
+    byId('configTextarea').setAttribute('aria-invalid', String(Boolean(message)));
 }
 
 function saveConfig() {
@@ -186,18 +202,36 @@ function saveConfig() {
         localStorage.setItem('pdfEditorConfig', raw);
         config = nextConfig;
     } catch (error) {
-        toast('Could not save configuration: ' + error.message, 'error');
+        showConfigError('Could not save configuration: ' + error.message);
+        byId('configTextarea').focus();
         return;
     }
+    showConfigError('');
     applyConfig();
     updateDocument();
     toast('Configuration saved');
+}
+
+// PDF.js reads CMaps, standard fonts and WebAssembly through this page's fetch, so
+// the single-file build can answer those requests from its embedded copies.
+class AssetData {
+    constructor(urls) {
+        this.urls = urls;
+    }
+
+    async fetch({ kind, filename }) {
+        const response = await fetch(this.urls[kind] + filename);
+        if (!response.ok) throw new Error('Could not load PDF preview data: ' + filename);
+        return new Uint8Array(await response.arrayBuffer());
+    }
 }
 
 function openPDF(bytes) {
     return getDocument({
         data: bytes.slice(),
         isEvalSupported: false,
+        BinaryDataFactory: AssetData,
+        useWorkerFetch: false,
         cMapUrl: assetUrl('cmaps/'),
         cMapPacked: true,
         standardFontDataUrl: assetUrl('standard_fonts/'),
@@ -893,7 +927,7 @@ function selectTool(tool, announce = false) {
     }
     byId('cardTextOptions').style.display = tool === 'text' ? 'block' : 'none';
     byId('cardAnnotationOptions').style.display = ['highlight', 'underline', 'shape'].includes(tool) ? 'block' : 'none';
-    byId('shapeTypeGroup').style.display = tool === 'shape' ? 'block' : 'none';
+    byId('shapeTypeGroup').style.display = tool === 'shape' ? '' : 'none';
     updateFillOptions();
     const annotation = config.editor.annotations[tool];
     if (annotation) byId('annotationColor').value = colorValue(annotation.defaultColor, '#000000');
@@ -924,6 +958,7 @@ function rotatePage() {
     if (next) session.rotations.set(currentPage, next);
     else session.rotations.delete(currentPage);
     updateDocument();
+    toast('Page ' + (currentPage + 1) + ' rotated to ' + next + '°');
 }
 
 function clearPlacement(event, keepTextAnchor = false) {
@@ -1017,7 +1052,12 @@ function placeAnnotation(start, end) {
         end: point(viewport, end.x, end.y)
     });
     updateDocument();
+    toast(editName(session.edits.at(-1)) + ' added');
     return true;
+}
+
+function editName({ type, shape }) {
+    return type === 'shape' ? shapeLabels[shape] : tools[type];
 }
 
 canvas.addEventListener('keydown', event => {
@@ -1147,6 +1187,8 @@ async function applyText() {
         if (input.value === draft) input.value = '';
         updateDocument();
         toast('Text added');
+        // Applying disables the button, which drops keyboard focus to the page body.
+        if (document.activeElement === document.body) input.focus();
     } catch (error) {
         if (state === session) toast(error.message, 'error');
     } finally {
@@ -1192,6 +1234,8 @@ async function exportPDF() {
 }
 
 function resetEditor() {
+    const edits = session?.edits.length;
+    if (edits && !window.confirm('Discard ' + edits + (edits === 1 ? ' edit' : ' edits') + ' and close the PDF?')) return;
     uploadVersion++;
     dispose(uploadTask);
     uploadTask = undefined;
@@ -1262,8 +1306,10 @@ byId('exportBtn').addEventListener('click', exportPDF);
 byId('refreshBtn').addEventListener('click', renderPDFPreview);
 byId('resetBtn').addEventListener('click', resetEditor);
 byId('undoBtn').addEventListener('click', () => {
-    session.edits.pop();
+    const edit = session.edits.pop();
     updateDocument();
+    toast(editName(edit) + ' removed from page ' + (edit.page + 1));
+    if (!session.edits.length) canvas.focus();
 });
 let previewWidth = preview.clientWidth;
 window.addEventListener('resize', () => {

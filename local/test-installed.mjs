@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream } from 'pdf-lib';
 
 const tarball = process.argv[2] && path.resolve(process.argv[2]);
-if (!tarball || !process.env.npm_execpath) throw new Error('Usage: npm run test:local -- /path/to/pdf-editor-local-2.2.0.tgz');
+if (!tarball || !process.env.npm_execpath) throw new Error('Usage: npm run test:local -- /path/to/pdf-editor-local-<version>.tgz');
 const temporary = await mkdtemp(path.join(os.tmpdir(), 'pdf-editor-installed-'));
 const npm = (...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], { cwd: temporary, encoding: 'utf8' });
 
@@ -19,7 +19,9 @@ try {
     const bin = path.join(installed, 'bin', 'pdf-editor.mjs');
     const shim = process.platform === 'win32' ? 'pdf-editor.cmd' : 'pdf-editor';
     await access(path.join(temporary, 'node_modules', '.bin', shim));
-    assert.equal(npm('exec', '--offline', '--', 'pdf-editor', '--version').trim(), '2.2.0');
+    const { version } = JSON.parse(await readFile(path.join(installed, 'package.json'), 'utf8'));
+    assert.equal(npm('exec', '--offline', '--', 'pdf-editor', '--version').trim(), version);
+    assert.equal(version, JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version, 'the app and the local package share one version');
     const run = (...args) => execFileSync(process.execPath, [bin, ...args], { cwd: temporary, encoding: 'utf8', timeout: 120_000 });
     const json = (...args) => JSON.parse(run(...args));
     const config = json('config');

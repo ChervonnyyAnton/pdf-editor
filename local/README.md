@@ -7,7 +7,7 @@ Add text, highlights, underlines, and shapes to a PDF, rotate pages, or add a di
 Use Node.js 22 or later. Playwright supplies headless Chromium for supported Linux, macOS, and Windows systems.
 
 ```sh
-npm install -g https://github.com/ChervonnyyAnton/pdf-editor/releases/download/v2.2.0/pdf-editor-local-2.2.0.tgz
+npm install -g https://github.com/ChervonnyyAnton/pdf-editor/releases/download/v3.0.0/pdf-editor-local-3.0.0.tgz
 pdf-editor install-browser
 ```
 
@@ -18,7 +18,7 @@ To build from source, run these commands from the repository root.
 ```sh
 npm ci
 npm pack ./local
-npm install -g ./pdf-editor-local-2.2.0.tgz
+npm install -g ./pdf-editor-local-3.0.0.tgz
 pdf-editor install-browser
 ```
 
@@ -80,5 +80,5 @@ From the repository root, build a tarball and run the installed-package smoke. I
 ```sh
 npm ci
 npm pack ./local
-npm run test:local -- ./pdf-editor-local-2.2.0.tgz
+npm run test:local -- ./pdf-editor-local-3.0.0.tgz
 ```

@@ -75,7 +75,7 @@
         }
         .app-header .subtitle {
             font-size: 0.8rem;
-            color: #a5d6a7;
+            color: #c8e6c9;
             margin: 0;
         }
         .debug-toggle {
@@ -176,6 +176,9 @@
             box-shadow: 0 0 0 3px rgba(46,133,85,0.15);
         }
         textarea { resize: vertical; min-height: 45px; }
+        input[type="color"] { padding: 2px; width: 3rem; height: 2.25rem; cursor: pointer; }
+        .field-error { color: var(--danger); font-size: 0.8rem; margin: 0.4rem 0; }
+        textarea[aria-invalid="true"] { border-color: var(--danger); }
 
         .form-row {
             display: flex;
@@ -297,6 +300,7 @@
         .btn-outline:hover { background: rgba(46,133,85,0.08); }
         .btn-danger { background: var(--danger); color: white; }
         .btn-danger:hover { background: #b71c1c; }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; }
         .btn-sm { padding: 0.35rem 0.6rem; font-size: 0.8rem; }
         .btn-full { width: 100%; }
         .btn-row {
@@ -554,7 +558,7 @@
                 overflow-y: auto;
             }
             .main-preview { padding: 0.75rem; min-height: auto; }
-            .main-preview { max-height: 80vh; }
+            .main-preview { max-height: none; overflow-y: visible; }
         }
         @media (max-width: 500px) {
             .app-header { padding: 0.75rem 1rem; }
@@ -567,6 +571,10 @@
             #exportBtn, #refreshBtn { min-height: 44px; }
             .btn-row { flex-direction: column; }
             .btn-row .btn { width: 100%; }
+            .btn, .debug-toggle { min-height: 44px; }
+            .page-nav .btn { min-width: 44px; }
+            input[type="color"] { height: 44px; }
+            input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
         }
 
         /* ── Print ──────────────────────────────────────── */
@@ -610,7 +618,7 @@
 
     <div class="app-layout">
         <!-- ═══ Sidebar ═══ -->
-        <div class="sidebar" id="sidebar" role="form" aria-label="Editor tools">
+        <div class="sidebar" id="sidebar" role="form" aria-label="Document settings">
 
             <!-- Upload zone -->
             <div class="card">
@@ -735,7 +743,7 @@
                     <button class="btn btn-outline btn-sm"
                             aria-label="Next page">▶</button>
                     <button class="btn btn-outline btn-sm"
-                            aria-label="Rotate page">🔄</button>
+                            aria-label="Rotate page" title="Rotate page 90° clockwise">↻</button>
                 </div>
                 <div style="margin-top:0.4rem;">
                     <label for="zoomSelect" style="font-size:0.75rem;">Zoom</label>
@@ -794,7 +802,7 @@
                 </div>
                 <div class="btn-row" style="margin-top:0.5rem;">
                     <button class="btn btn-outline btn-sm"
-                            aria-label="Edit configuration">
+                            aria-label="Edit configuration" aria-expanded="false" aria-controls="configEditor">
                         ⚙ Configuration
                     </button>
                     <button class="btn btn-outline btn-sm" id="undoBtn" aria-label="Undo last annotation" disabled>
@@ -802,7 +810,7 @@
                     </button>
                     <button class="btn btn-outline btn-sm btn-danger" id="resetBtn"
                             aria-label="Reset editor" disabled>
-                        🔄 Reset
+                        ✕ Reset
                     </button>
                 </div>
             </div>
@@ -810,7 +818,8 @@
             <!-- Config editor -->
             <div class="card config-editor" id="configEditor">
                 <h2 class="card-title">⚙ Edit configuration</h2>
-                <textarea id="configTextarea" aria-label="JSON configuration" spellcheck="false"></textarea>
+                <textarea id="configTextarea" aria-label="JSON configuration" aria-describedby="configError" spellcheck="false"></textarea>
+                <p class="field-error" id="configError" role="alert" hidden></p>
                 <div class="btn-row">
                     <button class="btn btn-primary btn-sm"
                             aria-label="Save configuration">
@@ -851,7 +860,7 @@
     </footer>
 
     <!-- Toast container -->
-    <div id="toast-container" aria-live="polite" aria-atomic="true" role="status"></div>
+    <div id="toast-container" aria-live="polite" role="status"></div>
 
 <script type="application/json" id="defaultConfig">
 {

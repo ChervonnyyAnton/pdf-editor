@@ -214,7 +214,7 @@
   "E-F18": [
     "rejects invalid configuration types atomically and applies the locked zoom on save",
     "12.1 — config editor toggles visibility",
-    "12.2 — invalid JSON save shows error toast",
+    "12.2 — invalid JSON save shows an error under the configuration",
     "disabled tools stay hidden after saving configuration and reloading",
     "configured banner width, padding, background and opacity survive PDF export",
     "recovers corrupt preferences and atomically validates, reloads and saves settings",
@@ -233,7 +233,8 @@
     "validates glyphs and retries a failed font without losing a newer draft or sending document data",
     "clock-controlled notifications, diagnostics and export URLs have bounded lifetimes",
     "failed exports retry cleanly and late completion never downloads the previous session",
-    "reset and disposal failures leave an empty editor and permit a new session"
+    "reset and disposal failures leave an empty editor and permit a new session",
+    "reset confirms before discarding edits and undo announces what it removed"
   ],
   "E-F20": [
     "renders original content and keeps edits across page changes, rotation and repeat exports",
@@ -248,7 +249,9 @@
   ],
   "E-N01": [
     "opens and downloads an unmodified PDF byte-for-byte at phone width using only the app origin",
-    "validates glyphs and retries a failed font without losing a newer draft or sending document data"
+    "validates glyphs and retries a failed font without losing a newer draft or sending document data",
+    "the single-file editor opens, previews and exports a PDF from disk with no network",
+    "PDF.js loads predefined CMaps through the page and a missing CMap does not stop the preview"
   ],
   "E-N02": [
     "existing multiply-blend highlight leaves added black text visible",
@@ -310,5 +313,8 @@
   },
   "E-N07": {
     "proof": "perf"
-  }
+  },
+  "E-N08": [
+    "the single file and the served editor export identical bytes for the same edits"
+  ]
 }

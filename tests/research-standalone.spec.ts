@@ -1,0 +1,76 @@
+import { expect, test } from './test-fixtures';
+import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+
+const standalone = pathToFileURL(new URL('../.pages/pdf-editor/pdf-editor.html', import.meta.url).pathname).href;
+
+test('the single-file editor opens, previews and exports a PDF from disk with no network', async ({ page }) => {
+  const requests: string[] = [];
+  await page.context().route(/^https?:/, route => { requests.push(route.request().url()); return route.abort(); });
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const source = await PDFDocument.create();
+  source.addPage([480, 360]).drawText('Standard font text', { x: 40, y: 300, size: 18, font: await source.embedFont(StandardFonts.Helvetica) });
+  await page.goto(standalone);
+  await page.locator('#disclaimerCheckbox').uncheck();
+  await page.locator('#fileInput').setInputFiles({ name: 'offline.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await source.save()) });
+  const canvas = page.locator('#pdfCanvas');
+  await expect(canvas).toHaveAttribute('data-page', '1');
+  await page.locator('[data-tool=shape]').click();
+  await page.getByLabel('Shape fill').selectOption('custom');
+  await page.getByLabel('Choose fill color').fill('#336699');
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width * .2, box.y + box.height * .5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .4, box.y + box.height * .7, { steps: 3 });
+  await page.mouse.up();
+  await page.locator('[data-tool=text]').click();
+  await page.locator('#textInput').fill('Привет');
+  await page.mouse.click(box.x + box.width * .6, box.y + box.height * .3);
+  await page.getByRole('button', { name: 'Apply text to PDF' }).click();
+  await expect(page.locator('#textInput')).toHaveValue('');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#exportBtn').click()]);
+  const file = (await download.path())!;
+  expect((await PDFDocument.load(await readFile(file))).getPageCount()).toBe(1);
+  expect(execFileSync('pdftotext', [file, '-'], { encoding: 'utf8' })).toMatch(/Standard font text[^]*Привет/);
+  expect(requests).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('the single file and the served editor export identical bytes for the same edits', async ({ browser }) => {
+  const source = await PDFDocument.create();
+  source.addPage([480, 360]).drawText('Same result', { x: 40, y: 300, size: 18, font: await source.embedFont(StandardFonts.Helvetica) });
+  const input = Buffer.from(await source.save());
+  const exportFrom = async (url: string) => {
+    const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    await page.clock.setFixedTime(new Date('2026-12-06T12:00:00Z'));
+    await page.goto(url);
+    await page.locator('#fileInput').setInputFiles({ name: 'same.pdf', mimeType: 'application/pdf', buffer: input });
+    const canvas = page.locator('#pdfCanvas');
+    await expect(canvas).toHaveAttribute('data-page', '1');
+    await page.locator('[data-tool=shape]').click();
+    await page.getByLabel('Shape fill').selectOption('same');
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width * .2, box.y + box.height * .5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * .4, box.y + box.height * .7, { steps: 3 });
+    await page.mouse.up();
+    await page.locator('[data-tool=text]').click();
+    await page.locator('#textInput').fill('Привет, שלום');
+    await page.mouse.click(box.x + box.width * .6, box.y + box.height * .3);
+    await page.getByRole('button', { name: 'Apply text to PDF' }).click();
+    await expect(page.locator('#textInput')).toHaveValue('');
+    await page.getByRole('button', { name: 'Rotate page' }).click();
+    await expect(canvas).toHaveAttribute('data-page', '1');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#exportBtn').click()]);
+    const bytes = await readFile((await download.path())!);
+    await context.close();
+    return bytes;
+  };
+  const served = await exportFrom('./');
+  const single = await exportFrom(standalone);
+  expect(single.equals(served)).toBe(true);
+});

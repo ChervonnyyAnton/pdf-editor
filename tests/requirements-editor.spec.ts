@@ -95,6 +95,8 @@ test('recovers corrupt preferences and atomically validates, reloads and saves s
   await expect(page.locator('[data-tool=select]')).toHaveAttribute('aria-pressed', 'true');
   await button(page, 'Edit configuration').click();
   const input = page.locator('#configTextarea');
+  await expect(button(page, 'Edit configuration')).toHaveAttribute('aria-expanded', 'true');
+  await expect(input).toBeFocused();
   const defaults = JSON.parse(await input.inputValue());
   const partial = { app: {}, editor: { text: { fonts: ['courier'], defaultFont: 'courier' } }, disclaimer: { text: 'Partial defaults' } };
   await input.fill(JSON.stringify(partial));
@@ -108,9 +110,13 @@ test('recovers corrupt preferences and atomically validates, reloads and saves s
   ]) {
     await input.fill(JSON.stringify({ ...partial, editor: invalid }));
     await button(page, 'Save configuration').click();
-    await expect(page.locator('.toast.error').last()).toContainText('Could not save configuration');
+    await expect(page.getByRole('alert')).toContainText('Could not save configuration');
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await expect(input).toBeFocused();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pdfEditorConfig')!))).toEqual(partial);
     await button(page, 'Reload configuration').click();
+    await expect(page.locator('#configError')).toBeHidden();
+    await expect(input).toHaveAttribute('aria-invalid', 'false');
     expect(JSON.parse(await input.inputValue()).editor.text.fonts).toEqual(['courier']);
   }
   await page.evaluate(() => {
@@ -118,7 +124,7 @@ test('recovers corrupt preferences and atomically validates, reloads and saves s
   });
   await input.fill(JSON.stringify({ ...partial, disclaimer: { text: 'Must not replace' } }));
   await button(page, 'Save configuration').click();
-  await expect(page.locator('.toast.error').last()).toContainText('QuotaExceededError');
+  await expect(page.locator('#configError')).toContainText('QuotaExceededError');
   await expect(page.locator('#disclaimerText')).toHaveValue('Partial defaults');
   await page.reload();
   await expect(page.locator('#disclaimerText')).toHaveValue('Partial defaults');
@@ -614,6 +620,25 @@ test('failed exports retry cleanly and late completion never downloads the previ
   expect(await page.evaluate(() => (window as any).downloadedNames)).toEqual(['edited_' + previous.name, 'edited_second.pdf']);
 });
 
+test('reset confirms before discarding edits and undo announces what it removed', async ({ page }) => {
+  await open(page);
+  await addText(page, 'First');
+  await addText(page, 'Second');
+  const messages: string[] = [];
+  page.on('dialog', dialog => {
+    messages.push(dialog.message());
+    void (messages.length === 1 ? dialog.dismiss() : dialog.accept());
+  });
+  await page.locator('#resetBtn').click();
+  expect(messages).toEqual(['Discard 2 edits and close the PDF?']);
+  await expect(page.locator('#undoBtn')).toBeEnabled();
+  await page.locator('#undoBtn').click();
+  await expect(page.locator('.toast').last()).toHaveText('Text removed from page 1');
+  await page.locator('#resetBtn').click();
+  expect(messages).toEqual(['Discard 2 edits and close the PDF?', 'Discard 1 edit and close the PDF?']);
+  await expect(page.locator('#noFileMessage')).toBeVisible();
+});
+
 test('reset and disposal failures leave an empty editor and permit a new session', async ({ page }) => {
   const initial = await open(page);
   await page.locator('#debugToggle').click();
@@ -642,6 +667,7 @@ test('reset and disposal failures leave an empty editor and permit a new session
   await page.locator('#textInput').fill('Draft');
   await page.locator('#fileInput').setInputFiles({ ...initial, name: 'held.pdf' });
   await expect(page.locator('body')).toHaveAttribute('data-held-read', 'true');
+  page.once('dialog', dialog => dialog.accept());
   await page.locator('#resetBtn').click();
   await expect(page.locator('#debugPanel')).toContainText('Controlled worker cleanup failure');
   await page.evaluate(() => window.dispatchEvent(new Event('resume-read')));
