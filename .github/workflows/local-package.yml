@@ -41,11 +41,18 @@ jobs:
         shell: bash
         env:
           PDF_EDITOR_BROWSER_WITH_DEPS: ${{ runner.os == 'Linux' && '1' || '0' }}
+      - name: Add the single-file offline editor
+        if: runner.os == 'Linux' && inputs.publish && github.ref == 'refs/heads/main'
+        run: |
+          npm run build
+          cp .pages/pdf-editor/pdf-editor.html "$RUNNER_TEMP/package-release/"
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux' && inputs.publish && github.ref == 'refs/heads/main'
         with:
           name: release-package
-          path: ${{ runner.temp }}/package-release/*.tgz
+          path: |
+            ${{ runner.temp }}/package-release/*.tgz
+            ${{ runner.temp }}/package-release/pdf-editor.html
           if-no-files-found: error
           retention-days: 7
 
@@ -86,11 +93,16 @@ jobs:
             echo
             echo 'For a standard stdio MCP client, run `pdf-editor mcp`.'
             echo
+            echo 'For offline use without installing anything, download `pdf-editor.html` and open it in a browser.'
+            echo
             echo "[Local CLI and MCP guide](https://github.com/$GITHUB_REPOSITORY/blob/$tag/local/README.md)"
           } > release-notes.md
-          gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "PDF Editor CLI & MCP $version" \
+          gh release create "$tag" "$archive" pdf-editor.html --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "PDF Editor $version" \
             --notes-file release-notes.md --latest
           curl --retry 4 --retry-all-errors --fail --silent --show-error --location \
             "$url" --output downloaded.tgz
           cmp "$archive" downloaded.tgz
+          curl --retry 4 --retry-all-errors --fail --silent --show-error --location \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/pdf-editor.html" --output downloaded.html
+          cmp pdf-editor.html downloaded.html

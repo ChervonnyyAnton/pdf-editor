@@ -4,14 +4,15 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 const point = z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]);
 const page = z.number().int().positive().default(1);
 const mark = { page, from: point, to: point, color: color.optional() };
+const closedShape = { ...mark, fillColor: z.union([color, z.literal('same')]).optional() };
 
 export const operation = z.discriminatedUnion('type', [
     z.strictObject({ type: z.literal('text'), page, at: point, text: z.string().refine(value => value.trim().length > 0),
         font: z.enum(['helvetica', 'times', 'courier']).optional(), size: z.number().int().min(1).max(99).optional(), color: color.optional() }),
     z.strictObject({ type: z.literal('highlight'), ...mark }),
     z.strictObject({ type: z.literal('underline'), ...mark }),
-    z.strictObject({ type: z.literal('rectangle'), ...mark }),
-    z.strictObject({ type: z.literal('ellipse'), ...mark }),
+    z.strictObject({ type: z.literal('rectangle'), ...closedShape }),
+    z.strictObject({ type: z.literal('ellipse'), ...closedShape }),
     z.strictObject({ type: z.literal('arrow'), ...mark }),
     z.strictObject({ type: z.literal('rotate'), page, degrees: z.union([z.literal(90), z.literal(180), z.literal(270)]) }),
     z.strictObject({ type: z.literal('undo') }),

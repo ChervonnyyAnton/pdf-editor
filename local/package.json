@@ -1,13 +1,23 @@
 {
   "name": "pdf-editor-local",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "Edit PDFs locally using the PDF Editor browser engine, CLI, or MCP.",
   "license": "ISC",
   "type": "module",
-  "engines": { "node": ">=22" },
-  "bin": { "pdf-editor": "bin/pdf-editor.mjs" },
-  "files": ["bin", "lib", "app"],
-  "scripts": { "prepack": "node prepare-package.mjs" },
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "pdf-editor": "bin/pdf-editor.mjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "app"
+  ],
+  "scripts": {
+    "prepack": "node prepare-package.mjs"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ChervonnyyAnton/pdf-editor.git",

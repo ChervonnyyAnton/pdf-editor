@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream } from 'pdf-lib';
 
 const tarball = process.argv[2] && path.resolve(process.argv[2]);
-if (!tarball || !process.env.npm_execpath) throw new Error('Usage: npm run test:local -- /path/to/pdf-editor-local-2.1.0.tgz');
+if (!tarball || !process.env.npm_execpath) throw new Error('Usage: npm run test:local -- /path/to/pdf-editor-local-<version>.tgz');
 const temporary = await mkdtemp(path.join(os.tmpdir(), 'pdf-editor-installed-'));
 const npm = (...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], { cwd: temporary, encoding: 'utf8' });
 
@@ -19,7 +19,9 @@ try {
     const bin = path.join(installed, 'bin', 'pdf-editor.mjs');
     const shim = process.platform === 'win32' ? 'pdf-editor.cmd' : 'pdf-editor';
     await access(path.join(temporary, 'node_modules', '.bin', shim));
-    assert.equal(npm('exec', '--offline', '--', 'pdf-editor', '--version').trim(), '2.1.0');
+    const { version } = JSON.parse(await readFile(path.join(installed, 'package.json'), 'utf8'));
+    assert.equal(npm('exec', '--offline', '--', 'pdf-editor', '--version').trim(), version);
+    assert.equal(version, JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version, 'the app and the local package share one version');
     const run = (...args) => execFileSync(process.execPath, [bin, ...args], { cwd: temporary, encoding: 'utf8', timeout: 120_000 });
     const json = (...args) => JSON.parse(run(...args));
     const config = json('config');
@@ -63,7 +65,8 @@ try {
         { type: 'highlight', from: [0.1, 0.39], to: [0.35, 0.43] },
         { type: 'underline', from: [0.1, 0.50], to: [0.33, 0.50] },
         { type: 'rectangle', from: [0.45, 0.45], to: [0.72, 0.56] },
-        { type: 'ellipse', from: [0.1, 0.66], to: [0.32, 0.8] },
+        { type: 'ellipse', from: [0.1, 0.66], to: [0.32, 0.8], fillColor: '#336699' },
+        { type: 'rectangle', from: [0.75, 0.1], to: [0.9, 0.2], color: '#ff0000', fillColor: 'same' },
         { type: 'arrow', from: [0.45, 0.68], to: [0.71, 0.78] },
         { type: 'text', page: 1, at: [0.1, 0.92], text: 'Undo this line' },
         { type: 'undo' },
@@ -89,8 +92,27 @@ try {
     const operators = Buffer.from(decodePDFRawStream(added).decode()).toString('latin1');
     assert.match(operators, / l\nh\nS\n/, 'overlay includes a closed stroked rectangle');
     assert.match(operators, /\bc\b/, 'overlay includes the ellipse curves');
+    assert.match(operators, /0\.2 0\.4 0\.6 rg/, 'overlay fills the ellipse with its own color');
+    assert.match(operators, /1 0 0 rg[^]*\bB\b/, 'overlay fills the rectangle with its outline color');
     assert.equal([...operators.matchAll(/\bBT\b/g)].length, 2, 'overlay includes added text and disclaimer, omitting undone text');
     assert.equal(json('inspect', cliOutput).pageSizes[1].rotation, 90);
+
+    // Omitted text styles fall back to the defaults, and page fractions are exact up to the page edge.
+    const exactPlan = path.join(temporary, 'exact.json');
+    const exactOutput = path.join(temporary, 'exact.pdf');
+    await writeFile(exactPlan, JSON.stringify([
+        { type: 'text', at: [0.1, 0.1], text: 'Styled', font: 'courier', size: 12, color: '#ff0000' },
+        { type: 'text', at: [0.1, 0.3], text: 'Default' },
+        { type: 'rectangle', from: [0, 0.5], to: [1, 1] },
+    ]));
+    json('edit', source, exactOutput, '--operations', exactPlan, '--disclaimer', 'off');
+    const exact = await PDFDocument.load(await readFile(exactOutput));
+    const exactContents = exact.getPage(0).node.Contents();
+    const overlay = Buffer.from(decodePDFRawStream(exact.context.lookup(exactContents.get(exactContents.size() - 1), PDFRawStream)).decode()).toString('latin1');
+    const texts = overlay.split('BT').slice(1);
+    assert.match(texts[0], /1 0 0 rg[^]*12 Tf/, 'the first text is red and 12 pt');
+    assert.match(texts[1], /0 0 0 rg[^]*10 Tf/, 'the second text uses the default black 10 pt');
+    assert.match(overlay, /\n0 0 m\n0 380 l\n600 380 l\n600 0 l\n/, 'the rectangle reaches the page edges exactly');
 
     const requireInstalled = createRequire(bin);
     const sdk = async suffix => import(pathToFileURL(requireInstalled.resolve(`@modelcontextprotocol/sdk/${suffix}`)).href);

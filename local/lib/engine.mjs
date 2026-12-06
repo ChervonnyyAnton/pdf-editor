@@ -31,7 +31,7 @@ async function outputPath(output) {
         if (error.code !== 'ENOENT') throw error;
     });
     if (existing) throw new Error(`Output already exists: ${file}`);
-    if (!(await stat(path.dirname(file))).isDirectory()) throw new Error('The output directory must already exist.');
+    if (!(await stat(path.dirname(file)).catch(() => undefined))?.isDirectory()) throw new Error('The output directory must already exist.');
     return file;
 }
 
@@ -118,14 +118,12 @@ async function navigate(page, current, target) {
     }
 }
 
-async function clickPoint(page, [x, y]) {
-    const surface = canvas(page);
-    const { width, height } = await surface.boundingBox();
-    const coordinate = (fraction, size) => Math.min(size - 1, Math.max(0, fraction * size));
-    await surface.click({ position: { x: coordinate(x, width), y: coordinate(y, height) } });
+// Exact page fractions go through the editor's own placement path, the one its keyboard controls use.
+async function choosePoint(page, point) {
+    await canvas(page).evaluate((surface, detail) => surface.dispatchEvent(new CustomEvent('choosepoint', { detail })), point);
 }
 
-async function editOperation(page, op, number) {
+async function editOperation(page, op, number, textStyle) {
     const since = await noticeIndex(page);
     if (op.type === 'rotate') {
         const control = button(page, 'Rotate page');
@@ -148,10 +146,11 @@ async function editOperation(page, op, number) {
     if (!(await tool.isVisible())) throw new Error(`The ${op.type} tool is disabled by the configuration.`);
     await tool.click();
     if (op.type === 'text') {
-        if (op.font !== undefined) await selectOption(page, 'Choose font', op.font);
-        if (op.size !== undefined) await selectOption(page, 'Choose text size', `${op.size}pt`);
-        if (op.color !== undefined) await page.getByLabel('Choose text color').fill(op.color);
-        await clickPoint(page, op.at);
+        // Omitted style values use the configured defaults, not the previous operation's choice.
+        await selectOption(page, 'Choose font', op.font ?? textStyle.font);
+        await selectOption(page, 'Choose text size', op.size === undefined ? textStyle.size : `${op.size}pt`);
+        await page.getByLabel('Choose text color').fill(op.color ?? textStyle.color);
+        await choosePoint(page, op.at);
         await page.getByLabel('Enter text to place').fill(op.text);
         await button(page, 'Apply text to PDF').click();
         await status(page, { since, ready: 'Text added', number });
@@ -159,8 +158,12 @@ async function editOperation(page, op, number) {
     }
     if (shape) await selectOption(page, 'Shape type', shape);
     if (op.color !== undefined) await page.getByLabel('Choose annotation color').fill(op.color);
-    await clickPoint(page, op.from);
-    await clickPoint(page, op.to);
+    if (op.type === 'rectangle' || op.type === 'ellipse') {
+        await page.getByLabel('Shape fill').selectOption(op.fillColor === undefined ? 'none' : op.fillColor === 'same' ? 'same' : 'custom');
+        if (op.fillColor?.startsWith('#')) await page.getByLabel('Choose fill color').fill(op.fillColor);
+    }
+    await choosePoint(page, op.from);
+    await choosePoint(page, op.to);
     await status(page, { since, number });
     if (await page.locator('#canvasGuide').isVisible()) {
         throw new Error('The annotation is too small. Choose points farther apart on the page.');
@@ -209,6 +212,11 @@ export async function editPDF(request, signal) {
         }
         if (disclaimer !== 'default') await page.getByLabel('Enable disclaimer').setChecked(disclaimer === 'on');
         const pages = await open(page, source);
+        const textStyle = await page.evaluate(() => ({
+            font: document.getElementById('textFont').value,
+            size: document.getElementById('textSize').value,
+            color: document.getElementById('textColor').value
+        }));
         let current = 1;
         for (const [index, op] of operations.entries()) {
             try {
@@ -217,7 +225,7 @@ export async function editPDF(request, signal) {
                     await navigate(page, current, op.page);
                     current = op.page;
                 }
-                await editOperation(page, op, current);
+                await editOperation(page, op, current, textStyle);
             } catch (error) {
                 throw new Error(`Operation ${index + 1} (${op.type}): ${error.message}`);
             }

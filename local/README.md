@@ -7,7 +7,7 @@ Add text, highlights, underlines, and shapes to a PDF, rotate pages, or add a di
 Use Node.js 22 or later. Playwright supplies headless Chromium for supported Linux, macOS, and Windows systems.
 
 ```sh
-npm install -g https://github.com/ChervonnyyAnton/pdf-editor/releases/download/v2.1.0/pdf-editor-local-2.1.0.tgz
+npm install -g https://github.com/ChervonnyyAnton/pdf-editor/releases/download/v3.0.0/pdf-editor-local-3.0.0.tgz
 pdf-editor install-browser
 ```
 
@@ -18,7 +18,7 @@ To build from source, run these commands from the repository root.
 ```sh
 npm ci
 npm pack ./local
-npm install -g ./pdf-editor-local-2.1.0.tgz
+npm install -g ./pdf-editor-local-3.0.0.tgz
 pdf-editor install-browser
 ```
 
@@ -37,11 +37,12 @@ The `inspect` command reports one-based page numbers, the visible page width and
   { "type": "text", "page": 1, "at": [0.2, 0.3], "text": "Internal note", "size": 12 },
   { "type": "highlight", "page": 1, "from": [0.2, 0.45], "to": [0.6, 0.49] },
   { "type": "arrow", "page": 1, "from": [0.25, 0.7], "to": [0.65, 0.77], "color": "#006050" },
+  { "type": "rectangle", "page": 1, "from": [0.1, 0.8], "to": [0.4, 0.88], "color": "#155724", "fillColor": "#c2efd1" },
   { "type": "rotate", "page": 2, "degrees": 90 }
 ]
 ```
 
-Coordinates are fractions from 0 to 1, with `[0, 0]` at the visible top left and `[1, 1]` at the visible bottom right. A rotation changes the coordinate system for subsequent operations on that page. Omitting `page` selects page 1. Text can use `font` (`helvetica`, `times`, or `courier`) and a point `size` exposed by the active settings. `highlight`, `underline`, `rectangle`, `ellipse`, and `arrow` take `from` and `to`. Text and marks accept `color` as `#RRGGBB`. `rotate` accepts clockwise turns of 90, 180, or 270 degrees. `{"type":"undo"}` removes the last text or annotation across pages.
+Coordinates are fractions from 0 to 1, with `[0, 0]` at the visible top left and `[1, 1]` at the visible bottom right. A rotation changes the coordinate system for subsequent operations on that page. Omitting `page` selects page 1. Points are exact: the CLI hands them to the editor's own placement code, the one its keyboard controls use. Text can use `font` (`helvetica`, `times`, or `courier`), a point `size` exposed by the active settings, and `color`; each one you omit takes the configured default, not the previous operation's value. `highlight`, `underline`, `rectangle`, `ellipse`, and `arrow` take `from` and `to`. Text and marks accept `color` as `#RRGGBB`. `rectangle` and `ellipse` also accept `fillColor`: `#RRGGBB`, or `"same"` to fill with the outline color. Omit it for an outline only. `rotate` accepts clockwise turns of 90, 180, or 270 degrees. `{"type":"undo"}` removes the last text or annotation across pages.
 
 `--config settings.json` applies the same configuration as the editor settings panel. `pdf-editor config --schema` prints its JSON schema. The web settings enable the disclaimer by default. Choose `--disclaimer off` for a clean edit, or omit `--operations` and turn the disclaimer off to export an exact copy.
 
@@ -79,5 +80,5 @@ From the repository root, build a tarball and run the installed-package smoke. I
 ```sh
 npm ci
 npm pack ./local
-npm run test:local -- ./pdf-editor-local-2.1.0.tgz
+npm run test:local -- ./pdf-editor-local-3.0.0.tgz
 ```

@@ -41,6 +41,19 @@
             line-height: 1.5;
         }
 
+        /* ── Footer ─────────────────────────────────────── */
+        .app-footer {
+            flex-shrink: 0;
+            padding: 0.5rem 1.5rem;
+            border-top: 1px solid var(--border);
+            background: #fff;
+            color: #4b5563;
+            font-size: 0.8rem;
+            text-align: center;
+            overflow-wrap: anywhere;
+        }
+        .app-footer a { color: inherit; font-weight: 600; text-decoration: underline; }
+
         /* ── Header ─────────────────────────────────────── */
         .app-header {
             background: linear-gradient(135deg, #1a2e1a 0%, var(--primary-dark) 100%);
@@ -62,7 +75,7 @@
         }
         .app-header .subtitle {
             font-size: 0.8rem;
-            color: #a5d6a7;
+            color: #c8e6c9;
             margin: 0;
         }
         .debug-toggle {
@@ -163,6 +176,9 @@
             box-shadow: 0 0 0 3px rgba(46,133,85,0.15);
         }
         textarea { resize: vertical; min-height: 45px; }
+        input[type="color"] { padding: 2px; width: 3rem; height: 2.25rem; cursor: pointer; }
+        .field-error { color: var(--danger); font-size: 0.8rem; margin: 0.4rem 0; }
+        textarea[aria-invalid="true"] { border-color: var(--danger); }
 
         .form-row {
             display: flex;
@@ -284,6 +300,7 @@
         .btn-outline:hover { background: rgba(46,133,85,0.08); }
         .btn-danger { background: var(--danger); color: white; }
         .btn-danger:hover { background: #b71c1c; }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; }
         .btn-sm { padding: 0.35rem 0.6rem; font-size: 0.8rem; }
         .btn-full { width: 100%; }
         .btn-row {
@@ -541,7 +558,7 @@
                 overflow-y: auto;
             }
             .main-preview { padding: 0.75rem; min-height: auto; }
-            .main-preview { max-height: 80vh; }
+            .main-preview { max-height: none; overflow-y: visible; }
         }
         @media (max-width: 500px) {
             .app-header { padding: 0.75rem 1rem; }
@@ -554,11 +571,15 @@
             #exportBtn, #refreshBtn { min-height: 44px; }
             .btn-row { flex-direction: column; }
             .btn-row .btn { width: 100%; }
+            .btn, .debug-toggle { min-height: 44px; }
+            .page-nav .btn { min-width: 44px; }
+            input[type="color"] { height: 44px; }
+            input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
         }
 
         /* ── Print ──────────────────────────────────────── */
         @media print {
-            .sidebar, .app-header, .btn-row, .debug-panel, #toast-container, .config-editor {
+            .sidebar, .app-header, .app-footer, .btn-row, .debug-panel, #toast-container, .config-editor {
                 display: none !important;
             }
             .app-layout { min-height: 0; }
@@ -597,7 +618,7 @@
 
     <div class="app-layout">
         <!-- ═══ Sidebar ═══ -->
-        <div class="sidebar" id="sidebar" role="form" aria-label="Editor tools">
+        <div class="sidebar" id="sidebar" role="form" aria-label="Document settings">
 
             <!-- Upload zone -->
             <div class="card">
@@ -692,6 +713,21 @@
                         </select>
                     </div>
                 </div>
+                <div class="form-row" id="shapeFillGroup" style="display:none;">
+                    <div class="form-group">
+                        <label for="shapeFill">Fill</label>
+                        <select id="shapeFill" aria-label="Shape fill">
+                            <option value="none">No fill</option>
+                            <option value="same">Same as outline</option>
+                            <option value="custom">Other color</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="fillColorGroup" style="display:none;">
+                        <label for="fillColor">Fill color</label>
+                        <input type="color" id="fillColor" value="#c7d2fe"
+                               aria-label="Choose fill color">
+                    </div>
+                </div>
                 <p id="annotationPlacementHelp" style="font-size:0.72rem;color:var(--text-muted);margin:0;">
                     Drag on the page or click the start and end points. With the keyboard, use the arrows to move and Enter to confirm each point. Hold Shift for larger steps or press Escape to cancel.
                 </p>
@@ -707,7 +743,7 @@
                     <button class="btn btn-outline btn-sm"
                             aria-label="Next page">▶</button>
                     <button class="btn btn-outline btn-sm"
-                            aria-label="Rotate page">🔄</button>
+                            aria-label="Rotate page" title="Rotate page 90° clockwise">↻</button>
                 </div>
                 <div style="margin-top:0.4rem;">
                     <label for="zoomSelect" style="font-size:0.75rem;">Zoom</label>
@@ -766,7 +802,7 @@
                 </div>
                 <div class="btn-row" style="margin-top:0.5rem;">
                     <button class="btn btn-outline btn-sm"
-                            aria-label="Edit configuration">
+                            aria-label="Edit configuration" aria-expanded="false" aria-controls="configEditor">
                         ⚙ Configuration
                     </button>
                     <button class="btn btn-outline btn-sm" id="undoBtn" aria-label="Undo last annotation" disabled>
@@ -774,7 +810,7 @@
                     </button>
                     <button class="btn btn-outline btn-sm btn-danger" id="resetBtn"
                             aria-label="Reset editor" disabled>
-                        🔄 Reset
+                        ✕ Reset
                     </button>
                 </div>
             </div>
@@ -782,7 +818,8 @@
             <!-- Config editor -->
             <div class="card config-editor" id="configEditor">
                 <h2 class="card-title">⚙ Edit configuration</h2>
-                <textarea id="configTextarea" aria-label="JSON configuration" spellcheck="false"></textarea>
+                <textarea id="configTextarea" aria-label="JSON configuration" aria-describedby="configError" spellcheck="false"></textarea>
+                <p class="field-error" id="configError" role="alert" hidden></p>
                 <div class="btn-row">
                     <button class="btn btn-primary btn-sm"
                             aria-label="Save configuration">
@@ -808,23 +845,30 @@
             </div>
             <p id="previewError" role="status" hidden></p>
             <div class="preview-paper" id="previewPaper" style="display:none;">
-                <canvas id="pdfCanvas" aria-label="PDF preview"></canvas>
+                <canvas id="pdfCanvas" role="img" aria-label="PDF preview"></canvas>
                 <span id="placementStatus" class="sr-only" role="status"></span>
                 <div id="canvasGuide" aria-hidden="true" hidden></div>
             </div>
         </main>
     </div>
 
+    <footer class="app-footer">
+        © 2026 Anton Chervonnyy · PDF Editor.
+        <a href="https://github.com/ChervonnyyAnton/pdf-editor" target="_blank" rel="noopener">Join the development on GitHub</a>:
+        issues, ideas and pull requests from people and AI agents are welcome.
+        <a href="https://github.com/ChervonnyyAnton/pdf-editor/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">How to contribute</a>
+    </footer>
+
     <!-- Toast container -->
-    <div id="toast-container" aria-live="polite" aria-atomic="true" role="status"></div>
+    <div id="toast-container" aria-live="polite" role="status"></div>
 
 <script type="application/json" id="defaultConfig">
 {
     "_description": "PDF Editor Configuration — Editable on-page. Supports editing existing PDFs with text, annotations, and disclaimer overlay.",
-    "_version": "2.0.0",
+    "_version": "3.0.0",
     "app": {
         "name": "PDF Editor",
-        "version": "2.0.0",
+        "version": "3.0.0",
         "lang": "en"
     },
     "disclaimer": {
@@ -878,8 +922,7 @@
     },
     "export": {
         "pdfLib": {
-            "version": "1.17.1",
-            "cdn": "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"
+            "version": "1.17.1"
         },
         "format": "pdf",
         "quality": "original",

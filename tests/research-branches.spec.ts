@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test-fixtures';
 import { readFile } from 'node:fs/promises';
-import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFOperator, PDFRawStream, PDFString } from 'pdf-lib';
 
 test.describe.configure({ timeout: 60000 });
 async function pdf(name: string, label = name, unit?: number) {
@@ -44,7 +44,7 @@ test('rejects an incomplete config and exports readable fallbacks for malformed 
   const config = JSON.parse(await input.inputValue());
   await input.fill('{"app":{}}');
   await controls(page, 'Save configuration').click();
-  await expect(page.locator('.toast.error')).toContainText('Required keys are missing');
+  await expect(page.locator('#configError')).toContainText('Required keys are missing');
   await controls(page, 'Edit configuration').click();
   await expect(input).toBeHidden();
   await controls(page, 'Edit configuration').click();
@@ -93,6 +93,19 @@ test('failed worker HTTP status allows the next file to open and missing file se
   await expect(page.locator('#noFileMessage')).toBeVisible();
   await ready(page, file);
   expect((await download(page)).equals(file.buffer)).toBe(true);
+});
+
+test('a page tree that pdf-lib and PDF.js count differently is rejected and keeps the open file', async ({ page }) => {
+  await start(page);
+  const good = await pdf('good.pdf');
+  await ready(page, good);
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < 3; i++) doc.addPage([240, 160]);
+  doc.catalog.Pages().set(PDFName.of('Count'), doc.context.obj(1));
+  await page.locator('#fileInput').setInputFiles({ name: 'damaged.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) });
+  await expect(page.locator('#debugPanel')).toContainText('The PDF page tree is damaged');
+  await expect(page.locator('.toast.error').last()).toContainText('Could not open the PDF');
+  await expect(page.locator('#fileName')).toHaveText('good.pdf');
 });
 
 test('stale controls cannot navigate, write text or download outside their valid state', async ({ page }) => {
@@ -373,6 +386,7 @@ test('a render error in an edited preview releases its document and refresh reco
   await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
   await page.evaluate(async base64 => {
     const pdfjs = await import(new URL('./assets/pdf.min.mjs', location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc ||= new URL('./assets/pdf.worker.min.mjs', location.href).href;
     const probe = pdfjs.getDocument({ data: Uint8Array.from(atob(base64), c => c.charCodeAt(0)) });
     const proto = Object.getPrototypeOf(await (await probe.promise).getPage(1));
     const task = Object.getPrototypeOf(probe);
@@ -397,4 +411,36 @@ test('a render error in an edited preview releases its document and refresh reco
   await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
   await expect(page.locator('#previewError')).toBeHidden();
   expect((await download(page)).equals(edited)).toBe(true);
+});
+
+test('PDF.js loads predefined CMaps through the page and a missing CMap does not stop the preview', async ({ page }) => {
+  const document = await PDFDocument.create();
+  const pdfPage = document.addPage([480, 360]);
+  const { context } = document;
+  const font = context.register(context.obj({
+    Type: 'Font', Subtype: 'Type0', BaseFont: 'HeiseiMin-W3', Encoding: 'UniJIS-UCS2-H',
+    DescendantFonts: [context.obj({
+      Type: 'Font', Subtype: 'CIDFontType0', BaseFont: 'HeiseiMin-W3',
+      CIDSystemInfo: { Registry: PDFString.of('Adobe'), Ordering: PDFString.of('Japan1'), Supplement: 2 },
+    })],
+  }));
+  pdfPage.node.setFontDictionary(PDFName.of('F1'), font);
+  pdfPage.pushOperators(...[
+    'BT', '/F1 24 Tf', '50 300 Td', '<65E5672C> Tj', 'ET',
+  ].map(line => PDFOperator.of(line as never)));
+  const buffer = Buffer.from(await document.save());
+  const cmaps: number[] = [];
+  let missing = false;
+  await page.route('**/assets/cmaps/UniJIS-UCS2-H.bcmap', route => {
+    cmaps.push(missing ? 404 : 200);
+    return missing ? route.fulfill({ status: 404 }) : route.continue();
+  });
+  await page.goto('./');
+  for (const name of ['cmap.pdf', 'cmap-missing.pdf']) {
+    missing = name === 'cmap-missing.pdf';
+    await page.locator('#fileInput').setInputFiles({ name, mimeType: 'application/pdf', buffer });
+    await expect(page.locator('#fileInfo')).toContainText(name);
+    await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
+  }
+  expect(cmaps).toEqual([200, 404]);
 });
