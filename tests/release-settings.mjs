@@ -27,10 +27,10 @@ export const pdfjsFolders = creator ? [] : ['cmaps', 'standard_fonts', 'wasm', '
 
 export function releaseManifest() {
   const folder = `.pages/${appName}`;
-  const files = readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter(entry => entry.isFile())
-    .map(entry => relative(folder, join(entry.parentPath, entry.name)).split(sep).join('/'))
-    .sort();
+  // A plain walk: recursive readdirSync with file types has dropped entries on CI.
+  const walk = dir => readdirSync(dir, { withFileTypes: true })
+    .flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : entry.isFile() ? [join(dir, entry.name)] : []);
+  const files = walk(folder).map(file => relative(folder, file).split(sep).join('/')).sort();
   const mainFiles = files.filter(file => !pdfjsFolders.some(dir => file.startsWith(`assets/${dir}/`)));
   assert.deepEqual(mainFiles, [...releaseFiles, '.nojekyll'].sort());
   for (const dir of pdfjsFolders) {

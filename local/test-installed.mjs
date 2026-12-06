@@ -124,19 +124,21 @@ try {
     const transport = new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'], cwd: temporary, env });
     await client.connect(transport);
     try {
+        // Slow CI runners (Windows) can take longer than the SDK's 60 s default to start a browser.
+        const slow = { timeout: 180_000 };
         const { tools } = await client.listTools();
         assert.deepEqual(tools.map(tool => tool.name).sort(), ['pdf_editor_config', 'pdf_editor_edit', 'pdf_editor_inspect']);
-        const inspection = await client.callTool({ name: 'pdf_editor_inspect', arguments: { input: source } });
+        const inspection = await client.callTool({ name: 'pdf_editor_inspect', arguments: { input: source } }, undefined, slow);
         assert.ok(!inspection.isError, inspection.content[0]?.text);
         assert.deepEqual(inspection.structuredContent, inspected);
-        const schema = await client.callTool({ name: 'pdf_editor_config', arguments: { schema: true } });
+        const schema = await client.callTool({ name: 'pdf_editor_config', arguments: { schema: true } }, undefined, slow);
         assert.ok(!schema.isError, schema.content[0]?.text);
         assert.equal(schema.structuredContent.title, 'PDF Editor Configuration Schema');
         const mcpOutput = path.join(temporary, 'mcp.pdf');
-        const result = await client.callTool({ name: 'pdf_editor_edit', arguments: { input: source, output: mcpOutput, operations, config } });
+        const result = await client.callTool({ name: 'pdf_editor_edit', arguments: { input: source, output: mcpOutput, operations, config } }, undefined, slow);
         assert.ok(!result.isError, result.content[0]?.text);
         assert.deepEqual(await readFile(mcpOutput), editedBytes, 'CLI and MCP export identical PDFs');
-        const failed = await client.callTool({ name: 'pdf_editor_edit', arguments: { input: source, output: mcpOutput } });
+        const failed = await client.callTool({ name: 'pdf_editor_edit', arguments: { input: source, output: mcpOutput } }, undefined, slow);
         assert.equal(failed.isError, true);
         assert.match(failed.content[0].text, /Output already exists/);
         const cancelledOutput = path.join(temporary, 'cancelled.pdf');
@@ -144,12 +146,12 @@ try {
         const cancelled = client.callTool({ name: 'pdf_editor_edit', arguments: {
             input: source, output: cancelledOutput,
             operations: Array.from({ length: 60 }, () => ({ type: 'rotate', degrees: 90 })),
-        } }, undefined, { signal: controller.signal });
+        } }, undefined, { ...slow, signal: controller.signal });
         const rejected = assert.rejects(cancelled, /abort|cancel/i);
         await delay(100);
         controller.abort();
         await rejected;
-        await client.callTool({ name: 'pdf_editor_config', arguments: {} });
+        await client.callTool({ name: 'pdf_editor_config', arguments: {} }, undefined, slow);
         await assert.rejects(access(cancelledOutput), { code: 'ENOENT' });
     } finally { await client.close(); }
 
