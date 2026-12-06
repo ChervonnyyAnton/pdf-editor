@@ -14,7 +14,10 @@
 - Adding or undoing an annotation and rotating a page are announced with the edit and page number. Errors and warnings stay on screen for 8 seconds.
 - Configuration errors appear under the text area, mark it invalid and move focus to it. Opening the configuration panel scrolls to it and focuses the text area.
 - Reset asks for confirmation before discarding edits. Rotate and Reset have distinct icons.
-- Keyboard focus returns to the text box after applying text and to the page after the last undo.
+- Keyboard focus returns to the text box after applying text, to the page after the last undo, and to the other page button when Previous or Next reaches the end.
+- At most three notifications are on screen at a time.
+- The offline single file runs PDF.js in a background worker, so large PDFs no longer freeze the page, and its notices list every embedded license.
+- The CLI and MCP place edits at exact page fractions, up to the page edge, through the same code as keyboard placement. A text operation without a font, size or color uses the configured default instead of the previous operation's style.
 - Larger touch targets on phones, and the preview no longer scrolls inside the page on narrow screens.
 - The settings schema checks fonts, sizes, colors and lengths more strictly.
 - PDFs with a damaged page tree are rejected with a clear message instead of exporting the wrong pages.

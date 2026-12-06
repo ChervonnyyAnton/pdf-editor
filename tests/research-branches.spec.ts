@@ -386,6 +386,7 @@ test('a render error in an edited preview releases its document and refresh reco
   await expect(page.locator('#pdfCanvas')).toHaveAttribute('data-page', '1');
   await page.evaluate(async base64 => {
     const pdfjs = await import(new URL('./assets/pdf.min.mjs', location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc ||= new URL('./assets/pdf.worker.min.mjs', location.href).href;
     const probe = pdfjs.getDocument({ data: Uint8Array.from(atob(base64), c => c.charCodeAt(0)) });
     const proto = Object.getPrototypeOf(await (await probe.promise).getPage(1));
     const task = Object.getPrototypeOf(probe);

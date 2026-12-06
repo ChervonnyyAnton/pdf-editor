@@ -1,22 +1,26 @@
-import { getDocument, GlobalWorkerOptions, OPS } from './assets/pdf.min.mjs';
+import { getDocument, OPS, PDFWorker } from './assets/pdf.min.mjs';
 import validateConfig from './assets/validate-config.mjs';
 import bidiFactory from './assets/bidi.min.mjs';
 
 const assetUrl = file => new URL('./assets/' + file, import.meta.url).href;
 let workerModule;
+let pdfWorker;
 
 async function prepareWorker() {
     // PDF.js permanently falls back to a failed import if its first worker
     // request fails. Hand it a complete, local module and allow fetch retries.
     workerModule ||= fetch(assetUrl('pdf.worker.min.mjs')).then(async response => {
         if (!response.ok) throw new Error('Could not load the PDF preview');
-        const script = await response.blob();
-        return URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
+        // A data: URL module worker also starts from file://, where browsers refuse blob: workers
+        // and PDF.js would fall back to parsing on the main thread.
+        const port = new Worker('data:text/javascript,' + encodeURIComponent(await response.text()), { type: 'module' });
+        // Documents share this worker; passing it to getDocument keeps a closed document from ending it.
+        return new PDFWorker({ port });
     }).catch(error => {
         workerModule = undefined;
         throw error;
     });
-    GlobalWorkerOptions.workerSrc = await workerModule;
+    pdfWorker = await workerModule;
 }
 
 const { PDFArray, PDFDict, PDFDocument, PDFName, StandardFonts, breakTextIntoLines, degrees, isStandardFont, rgb } = window.PDFLib;
@@ -74,7 +78,10 @@ function toast(message, type = 'success') {
     const element = document.createElement('div');
     element.className = 'toast ' + type;
     element.textContent = message;
-    byId('toast-container').append(element);
+    const container = byId('toast-container');
+    container.append(element);
+    // Keep the newest few so a burst of edits does not cover the page on small screens.
+    [...container.children].slice(0, -3).forEach(old => old.remove());
     requestAnimationFrame(() => element.classList.add('show'));
     // Errors and warnings stay long enough to read; success messages are brief.
     setTimeout(() => element.remove(), type === 'success' ? 3300 : 8000);
@@ -229,6 +236,7 @@ class AssetData {
 function openPDF(bytes) {
     return getDocument({
         data: bytes.slice(),
+        worker: pdfWorker,
         isEvalSupported: false,
         BinaryDataFactory: AssetData,
         useWorkerFetch: false,
@@ -258,8 +266,13 @@ function updateControls() {
 
     const navigation = config.editor.page.navigation !== false;
     byId('pageInfo').textContent = 'Page ' + (currentPage + 1) + ' / ' + session.source.numPages;
-    document.querySelector('[aria-label="Previous page"]').disabled = !navigation || currentPage === 0;
-    document.querySelector('[aria-label="Next page"]').disabled = !navigation || currentPage === session.source.numPages - 1;
+    const previous = document.querySelector('[aria-label="Previous page"]');
+    const next = document.querySelector('[aria-label="Next page"]');
+    previous.disabled = !navigation || currentPage === 0;
+    next.disabled = !navigation || currentPage === session.source.numPages - 1;
+    // A page button that disables itself would drop keyboard focus to the page body.
+    if (document.activeElement === previous && previous.disabled) next.focus();
+    if (document.activeElement === next && next.disabled) previous.focus();
     document.querySelector('[aria-label="Rotate page"]').disabled = config.editor.page.rotation === false || session.applyingText;
 }
 
@@ -1076,24 +1089,37 @@ canvas.addEventListener('keydown', event => {
             return;
         case 'Enter':
         case ' ':
-            if (currentTool === 'text') {
-                textPoint = point(view.viewport, position.x, position.y);
-                byId('textInput').focus();
-            } else if (!placementStart) {
-                placementStart = { ...position };
-            } else if (placeAnnotation(placementStart, { ...position })) {
-                event.preventDefault();
-                return;
-            }
-            break;
+            event.preventDefault();
+            choosePoint(position);
+            return;
         default: return;
     }
     event.preventDefault();
+    showPosition(position);
+});
+
+// The CLI and MCP choose exact page fractions through this event; the keyboard uses the same path.
+canvas.addEventListener('choosepoint', ({ detail: [x, y] }) => choosePoint({ x: x * view.viewport.width, y: y * view.viewport.height }));
+
+function choosePoint(position) {
+    if (currentTool === 'text') {
+        textPoint = point(view.viewport, position.x, position.y);
+        byId('textInput').focus();
+    } else if (!placementStart) {
+        placementStart = { ...position };
+    } else if (placeAnnotation(placementStart, { ...position })) {
+        return;
+    }
+    showPosition(position);
+}
+
+function showPosition(position) {
+    const { width, height } = view.viewport;
     keyboardPoint = position;
     showGuide(placementStart || position, placementStart ? position : undefined);
     byId('placementStatus').textContent = Math.round(position.x / width * 100) + '% from the left, ' +
         Math.round(position.y / height * 100) + '% from the top' + (placementStart ? ', choose the end point' : '');
-});
+}
 
 function fitAnnotationText(text, font, size, width, above, below) {
     const measure = line => drawnTextWidth(font, line, size);
@@ -1188,7 +1214,7 @@ async function applyText() {
         updateDocument();
         toast('Text added');
         // Applying disables the button, which drops keyboard focus to the page body.
-        if (document.activeElement === document.body) input.focus();
+        if ([document.body, applyButton].includes(document.activeElement)) input.focus();
     } catch (error) {
         if (state === session) toast(error.message, 'error');
     } finally {

@@ -42,6 +42,7 @@ async function download(page: Page, byKeyboard = false) {
 async function inspectText(page: Page, bytes: Buffer) {
   return page.evaluate(async base64 => {
     const pdfjs = await import(new URL('./assets/pdf.min.mjs', location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc ||= new URL('./assets/pdf.worker.min.mjs', location.href).href;
     const task = pdfjs.getDocument({ data: Uint8Array.from(atob(base64), c => c.charCodeAt(0)) });
     try {
       const doc = await task.promise;
@@ -639,11 +640,40 @@ test('reset confirms before discarding edits and undo announces what it removed'
   await expect(page.locator('#noFileMessage')).toBeVisible();
 });
 
+test('focus stays on Apply and the page buttons, exact page fractions reach the edge, and at most three notices show', async ({ page }) => {
+  await page.goto('./');
+  for (let i = 0; i < 4; i++) await page.locator('[data-tool=text]').click();
+  await expect(page.locator('.toast')).toHaveCount(3);
+  await open(page);
+  await page.locator('[data-tool=text]').click();
+  await page.locator('#textInput').fill('Keyboard');
+  await button(page, 'Apply text to PDF').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#textInput')).toHaveValue('');
+  await expect(page.locator('#textInput')).toBeFocused();
+  await button(page, 'Next page').focus();
+  await page.keyboard.press('Enter');
+  await expect(button(page, 'Previous page')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(button(page, 'Next page')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(canvas(page)).toHaveAttribute('data-page', '2');
+  // The CLI and MCP choose points by page fraction through the keyboard placement path.
+  await page.locator('[data-tool=shape]').click();
+  for (const point of [[0, 0], [1, 1]]) {
+    await canvas(page).evaluate((surface, detail) => surface.dispatchEvent(new CustomEvent('choosepoint', { detail })), point);
+  }
+  await expect(page.locator('.toast').last()).toHaveText('Rectangle added');
+  const doc = await PDFDocument.load((await download(page)).bytes);
+  expect(streams(doc, 1)).toContain('0 0 m\n0 320 l\n240 320 l\n240 0 l\n');
+});
+
 test('reset and disposal failures leave an empty editor and permit a new session', async ({ page }) => {
   const initial = await open(page);
   await page.locator('#debugToggle').click();
   await page.evaluate(async base64 => {
     const pdfjs = await import(new URL('./assets/pdf.min.mjs', location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc ||= new URL('./assets/pdf.worker.min.mjs', location.href).href;
     const task = pdfjs.getDocument({ data: Uint8Array.from(atob(base64), c => c.charCodeAt(0)) });
     await task.promise;
     const proto = Object.getPrototypeOf(task);
@@ -686,6 +716,7 @@ test('a late completed render cannot replace the selected page and refresh retai
   const input = await open(page);
   await page.evaluate(async base64 => {
     const pdfjs = await import(new URL('./assets/pdf.min.mjs', location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc ||= new URL('./assets/pdf.worker.min.mjs', location.href).href;
     const task = pdfjs.getDocument({ data: Uint8Array.from(atob(base64), c => c.charCodeAt(0)) });
     const doc = await task.promise;
     const proto = Object.getPrototypeOf(await doc.getPage(1));
@@ -717,6 +748,30 @@ test('a late completed render cannot replace the selected page and refresh retai
   await page.locator('#refreshBtn').click();
   await expect(canvas(page)).toHaveAttribute('data-page', '2');
   expect(await pixels()).toBe(second);
+  // A page request that finishes after the user moved on is dropped as well.
+  await page.evaluate(async base64 => {
+    const pdfjs = await import(new URL('./assets/pdf.min.mjs', location.href).href);
+    const task = pdfjs.getDocument({ data: Uint8Array.from(atob(base64), c => c.charCodeAt(0)) });
+    const proto = Object.getPrototypeOf(await task.promise);
+    await task.destroy();
+    const getPage = proto.getPage;
+    proto.getPage = function(number) {
+      proto.getPage = getPage;
+      document.body.dataset.pageHeld = 'yes';
+      return getPage.call(this, number).then(async result => {
+        await new Promise(resolve => window.addEventListener('release-page', resolve, { once: true }));
+        delete document.body.dataset.pageHeld;
+        return result;
+      });
+    };
+  }, input.buffer.toString('base64'));
+  await page.locator('#refreshBtn').click();
+  await expect(page.locator('body')).toHaveAttribute('data-page-held', 'yes');
+  await button(page, 'Previous page').click();
+  await expect(canvas(page)).toHaveAttribute('data-page', '1');
+  await page.evaluate(() => window.dispatchEvent(new Event('release-page')));
+  await expect(page.locator('body')).not.toHaveAttribute('data-page-held', 'yes');
+  await expect(canvas(page)).toHaveAttribute('data-page', '1');
   expect((await download(page)).bytes.equals(input.buffer)).toBe(true);
 });
 
@@ -769,6 +824,7 @@ test('download preserves the embedded source font and reproduces the edited prev
   const result = await page.evaluate(async base64 => {
     const visible = document.querySelector<HTMLCanvasElement>('#pdfCanvas')!;
     const pdfjs = await import(new URL('./assets/pdf.min.mjs', location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc ||= new URL('./assets/pdf.worker.min.mjs', location.href).href;
     const task = pdfjs.getDocument({
       data: Uint8Array.from(atob(base64), c => c.charCodeAt(0)),
       standardFontDataUrl: new URL('./assets/standard_fonts/', location.href).href

@@ -179,6 +179,7 @@ test('round-trips a form value, attachment and metadata through a page edit', as
   expect(exported.getForm().getTextField('Applicant').getText()).toEqual('Eva Example');
   const content = await page.evaluate(async base64 => {
     const pdfjs = await import(new URL('./assets/pdf.min.mjs', location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc ||= new URL('./assets/pdf.worker.min.mjs', location.href).href;
     const task = pdfjs.getDocument({ data: Uint8Array.from(atob(base64), c => c.charCodeAt(0)) });
     try {
       const doc = await task.promise;

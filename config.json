@@ -1,9 +1,9 @@
 {
   "_description": "PDF Editor Configuration — Editable on-page. Supports editing existing PDFs with text, annotations, and disclaimer overlay.",
-  "_version": "2.0.0",
+  "_version": "3.0.0",
   "app": {
     "name": "PDF Editor",
-    "version": "2.0.0",
+    "version": "3.0.0",
     "lang": "en"
   },
   "disclaimer": {
@@ -57,8 +57,7 @@
   },
   "export": {
     "pdfLib": {
-      "version": "1.17.1",
-      "cdn": "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"
+      "version": "1.17.1"
     },
     "format": "pdf",
     "quality": "original",

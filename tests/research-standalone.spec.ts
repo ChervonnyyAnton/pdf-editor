@@ -11,6 +11,7 @@ test('the single-file editor opens, previews and exports a PDF from disk with no
   await page.context().route(/^https?:/, route => { requests.push(route.request().url()); return route.abort(); });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (/fake worker/i.test(message.text())) errors.push(message.text()); });
   const source = await PDFDocument.create();
   source.addPage([480, 360]).drawText('Standard font text', { x: 40, y: 300, size: 18, font: await source.embedFont(StandardFonts.Helvetica) });
   await page.goto(standalone);

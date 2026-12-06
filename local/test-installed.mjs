@@ -97,6 +97,23 @@ try {
     assert.equal([...operators.matchAll(/\bBT\b/g)].length, 2, 'overlay includes added text and disclaimer, omitting undone text');
     assert.equal(json('inspect', cliOutput).pageSizes[1].rotation, 90);
 
+    // Omitted text styles fall back to the defaults, and page fractions are exact up to the page edge.
+    const exactPlan = path.join(temporary, 'exact.json');
+    const exactOutput = path.join(temporary, 'exact.pdf');
+    await writeFile(exactPlan, JSON.stringify([
+        { type: 'text', at: [0.1, 0.1], text: 'Styled', font: 'courier', size: 12, color: '#ff0000' },
+        { type: 'text', at: [0.1, 0.3], text: 'Default' },
+        { type: 'rectangle', from: [0, 0.5], to: [1, 1] },
+    ]));
+    json('edit', source, exactOutput, '--operations', exactPlan, '--disclaimer', 'off');
+    const exact = await PDFDocument.load(await readFile(exactOutput));
+    const exactContents = exact.getPage(0).node.Contents();
+    const overlay = Buffer.from(decodePDFRawStream(exact.context.lookup(exactContents.get(exactContents.size() - 1), PDFRawStream)).decode()).toString('latin1');
+    const texts = overlay.split('BT').slice(1);
+    assert.match(texts[0], /1 0 0 rg[^]*12 Tf/, 'the first text is red and 12 pt');
+    assert.match(texts[1], /0 0 0 rg[^]*10 Tf/, 'the second text uses the default black 10 pt');
+    assert.match(overlay, /\n0 0 m\n0 380 l\n600 380 l\n600 0 l\n/, 'the rectangle reaches the page edges exactly');
+
     const requireInstalled = createRequire(bin);
     const sdk = async suffix => import(pathToFileURL(requireInstalled.resolve(`@modelcontextprotocol/sdk/${suffix}`)).href);
     const { Client } = await sdk('client/index.js');

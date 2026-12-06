@@ -117,7 +117,8 @@
   "E-F10": [
     "a confirmed text anchor retains its exported PDF coordinates across resize and zoom",
     "a keyboard user can place a highlight, undo it and export the original bytes",
-    "keyboard placement announces coordinates and clears interrupted or secondary gestures"
+    "keyboard placement announces coordinates and clears interrupted or secondary gestures",
+    "focus stays on Apply and the page buttons, exact page fractions reach the edge, and at most three notices show"
   ],
   "E-F11": [
     "existing multiply-blend highlight leaves added black text visible",
@@ -234,7 +235,8 @@
     "clock-controlled notifications, diagnostics and export URLs have bounded lifetimes",
     "failed exports retry cleanly and late completion never downloads the previous session",
     "reset and disposal failures leave an empty editor and permit a new session",
-    "reset confirms before discarding edits and undo announces what it removed"
+    "reset confirms before discarding edits and undo announces what it removed",
+    "focus stays on Apply and the page buttons, exact page fractions reach the edge, and at most three notices show"
   ],
   "E-F20": [
     "renders original content and keeps edits across page changes, rotation and repeat exports",
@@ -315,6 +317,7 @@
     "proof": "perf"
   },
   "E-N08": [
-    "the single file and the served editor export identical bytes for the same edits"
+    "the single file and the served editor export identical bytes for the same edits",
+    "focus stays on Apply and the page buttons, exact page fractions reach the edge, and at most three notices show"
   ]
 }

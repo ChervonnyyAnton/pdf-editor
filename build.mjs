@@ -76,6 +76,12 @@ if (!args.length) {
   for (const file of (await readdir(path.join(output, 'assets'))).filter(name => name.startsWith('LICENSE')).sort()) {
     notices.push(file.slice('LICENSE-'.length) + '\n' + (await read('assets/' + file)).toString());
   }
+  // The embedded PDF.js data folders carry their own licenses.
+  for (const folder of ['cmaps', 'standard_fonts', 'wasm']) {
+    for (const file of (await readdir(path.join(output, 'assets', folder))).filter(name => /^(LICENSE|COPYING)/i.test(name)).sort()) {
+      notices.push(folder + '/' + file + '\n' + (await read(`assets/${folder}/${file}`)).toString());
+    }
+  }
   const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const shim = `(() => {
     const assets = ${JSON.stringify(embeddedAssets)};
@@ -98,6 +104,6 @@ if (!args.length) {
   replaceOnce('<script defer src="./assets/fontkit.umd.min.js"></script>', '<script>' + inline((await read('assets/fontkit.umd.min.js')).toString()) + '</script>\n<script>' + inline(shim) + '</script>\n<script type="importmap">' + inline(JSON.stringify({ imports })) + '</script>');
   // Run the module after the document is parsed, like the original external module script.
   replaceOnce('<script type="module" src="./editor.mjs"></script>', '');
-  replaceOnce('</body>', '<details class="notices"><summary>Third-party notices</summary><pre>' + escape(notices.join('\n\n')) + '</pre></details>\n<script type="module">' + inline(editor) + '</script>\n</body>');
+  replaceOnce('</body>', '<style>.notices{flex:none;padding:.25rem 1.5rem .75rem;font-size:.8rem}.notices pre{max-height:40vh;overflow:auto;white-space:pre-wrap}</style>\n<details class="notices"><summary>Third-party notices</summary><pre>' + escape(notices.join('\n\n')) + '</pre></details>\n<script type="module">' + inline(editor) + '</script>\n</body>');
   await writeFile(path.join(output, 'pdf-editor.html'), html);
 }

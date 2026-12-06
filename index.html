@@ -845,7 +845,7 @@
             </div>
             <p id="previewError" role="status" hidden></p>
             <div class="preview-paper" id="previewPaper" style="display:none;">
-                <canvas id="pdfCanvas" aria-label="PDF preview"></canvas>
+                <canvas id="pdfCanvas" role="img" aria-label="PDF preview"></canvas>
                 <span id="placementStatus" class="sr-only" role="status"></span>
                 <div id="canvasGuide" aria-hidden="true" hidden></div>
             </div>
@@ -865,10 +865,10 @@
 <script type="application/json" id="defaultConfig">
 {
     "_description": "PDF Editor Configuration — Editable on-page. Supports editing existing PDFs with text, annotations, and disclaimer overlay.",
-    "_version": "2.0.0",
+    "_version": "3.0.0",
     "app": {
         "name": "PDF Editor",
-        "version": "2.0.0",
+        "version": "3.0.0",
         "lang": "en"
     },
     "disclaimer": {
@@ -922,8 +922,7 @@
     },
     "export": {
         "pdfLib": {
-            "version": "1.17.1",
-            "cdn": "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"
+            "version": "1.17.1"
         },
         "format": "pdf",
         "quality": "original",
