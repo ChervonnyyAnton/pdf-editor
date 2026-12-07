@@ -114,6 +114,14 @@ try {
     assert.match(texts[1], /0 0 0 rg[^]*10 Tf/, 'the second text uses the default black 10 pt');
     assert.match(overlay, /\n0 0 m\n0 380 l\n600 380 l\n600 0 l\n/, 'the rectangle reaches the page edges exactly');
 
+    // A fake test signature: deterministic for a fixed signing time, cryptographically intact, marked invalid.
+    const signedPlan = path.join(temporary, 'test-signature.pdf');
+    const testSignature = { signer: 'Max Mustermann', signedAt: '2026-12-07T10:15:00Z' };
+    json('edit', source, signedPlan, '--disclaimer', 'off', '--test-signature', testSignature.signer, '--signed-at', testSignature.signedAt);
+    const testSigned = await readFile(signedPlan);
+    assert.match(testSigned.toString('latin1'), /\/SubFilter \/ETSI\.CAdES\.detached/);
+    assert.match(testSigned.toString('latin1'), /\/T \(Testsignatur 1\)/);
+
     const requireInstalled = createRequire(bin);
     const sdk = async suffix => import(pathToFileURL(requireInstalled.resolve(`@modelcontextprotocol/sdk/${suffix}`)).href);
     const { Client } = await sdk('client/index.js');
@@ -138,6 +146,10 @@ try {
         const result = await client.callTool({ name: 'pdf_editor_edit', arguments: { input: source, output: mcpOutput, operations, config } }, undefined, slow);
         assert.ok(!result.isError, result.content[0]?.text);
         assert.deepEqual(await readFile(mcpOutput), editedBytes, 'CLI and MCP export identical PDFs');
+        const mcpSigned = path.join(temporary, 'mcp-test-signature.pdf');
+        const signedResult = await client.callTool({ name: 'pdf_editor_edit', arguments: { input: source, output: mcpSigned, disclaimer: 'off', testSignature } }, undefined, slow);
+        assert.ok(!signedResult.isError, signedResult.content[0]?.text);
+        assert.deepEqual(await readFile(mcpSigned), testSigned, 'CLI and MCP export identical test signatures');
         const failed = await client.callTool({ name: 'pdf_editor_edit', arguments: { input: source, output: mcpOutput } }, undefined, slow);
         assert.equal(failed.isError, true);
         assert.match(failed.content[0].text, /Output already exists/);

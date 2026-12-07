@@ -40,7 +40,7 @@ test('the single-file editor opens, previews and exports a PDF from disk with no
   expect(errors).toEqual([]);
 });
 
-test('the single file and the served editor export identical bytes for the same edits', async ({ browser }) => {
+test('the single file and the served editor export identical bytes for the same edits and test signature', async ({ browser }) => {
   const source = await PDFDocument.create();
   source.addPage([480, 360]).drawText('Same result', { x: 40, y: 300, size: 18, font: await source.embedFont(StandardFonts.Helvetica) });
   const input = Buffer.from(await source.save());
@@ -66,6 +66,8 @@ test('the single file and the served editor export identical bytes for the same 
     await expect(page.locator('#textInput')).toHaveValue('');
     await page.getByRole('button', { name: 'Rotate page' }).click();
     await expect(canvas).toHaveAttribute('data-page', '1');
+    await page.getByLabel('Add an invalid test signature').check();
+    await page.getByLabel('Signing time (UTC)').fill('2026-12-07T10:15:00Z');
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#exportBtn').click()]);
     const bytes = await readFile((await download.path())!);
     await context.close();

@@ -1,6 +1,6 @@
 {
   "name": "pdf-editor-local",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Edit PDFs locally using the PDF Editor browser engine, CLI, or MCP.",
   "license": "ISC",
   "type": "module",

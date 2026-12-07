@@ -13,6 +13,8 @@ const help = `Usage: pdf-editor <command>
       --config config.json                 Apply browser editor settings
       --disclaimer default|on|off          Override the initial disclaimer checkbox
       --allow-remove-signatures            Approve downloading an unsigned edited copy
+      --test-signature NAME                Add a FAKE, invalid signature for test data only
+      --signed-at 2026-12-07T10:15:00Z     Its UTC signing time (default: now)
   config [--schema]                        Print built-in settings or their schema
   install-browser [--with-deps]            Install this version’s Chromium headless shell
   mcp                                      Start the local MCP server over stdio
@@ -41,7 +43,7 @@ const commands = {
     inspect: { count: 1 },
     edit: { count: 2, options: {
         operations: { type: 'string' }, config: { type: 'string' }, disclaimer: { type: 'string' },
-        'allow-remove-signatures': { type: 'boolean' },
+        'allow-remove-signatures': { type: 'boolean' }, 'test-signature': { type: 'string' }, 'signed-at': { type: 'string' },
     } },
     config: { count: 0, options: { schema: { type: 'boolean' } } },
     'install-browser': { count: 0, options: { 'with-deps': { type: 'boolean' } } },
@@ -85,6 +87,8 @@ async function main([command, ...args]) {
         input, output, operations: values.operations ? await jsonFile(values.operations) : undefined,
         config: values.config ? await jsonFile(values.config) : undefined,
         disclaimer: values.disclaimer, allowRemoveSignatures: values['allow-remove-signatures'],
+        testSignature: values['test-signature'] === undefined && values['signed-at'] === undefined ? undefined
+            : { signer: values['test-signature'], signedAt: values['signed-at'] },
     });
     console.log(JSON.stringify(result, null, 2));
 }
