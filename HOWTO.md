@@ -16,6 +16,7 @@ Choose **Text tool**, click a point in the preview, and enter your text. The sel
 
 | Control | Action |
 | --- | --- |
+| **Select** | Drag an addition on the current page to move it, or drag a corner or end handle to resize or reshape it. Text only moves and an underline stays horizontal. With the keyboard, Enter selects the next addition, the arrow keys move it, Alt with the arrow keys moves its end or corner, Shift takes larger steps and Escape clears the selection. |
 | **Highlight** | Drag a rectangle or click its start and end points. |
 | **Underline** | Choose the start and end points of an underline. |
 | **Shape** | Choose a rectangle, ellipse, or arrow, then place its start and end points. For a rectangle or ellipse, **Fill** chooses no fill, the outline color, or **Other color** with its own **Fill color**. |

@@ -329,7 +329,10 @@
             border: 2px dashed var(--primary-dark);
         }
         #canvasGuide.point { width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); }
-        .preview-paper:not(.tool-select) canvas { touch-action: none; }
+        .preview-paper canvas { touch-action: none; }
+        #selectionLayer > * { position: absolute; pointer-events: none; }
+        .selection-box { border: 1px dashed var(--primary-dark); outline: 1px dashed #fff; }
+        .selection-handle { width: 10px; height: 10px; transform: translate(-50%, -50%); background: #fff; border: 2px solid var(--primary-dark); border-radius: 2px; }
         .preview-paper.tool-text canvas { cursor: text; }
         .preview-paper.tool-highlight canvas { cursor: crosshair; }
         .preview-paper.tool-underline canvas { cursor: crosshair; }
@@ -663,6 +666,7 @@
                         ⬜ Shape
                     </button>
                 </div>
+                <p id="selectHelp" style="font-size:0.72rem;color:var(--text-muted);margin:0.4rem 0 0;">With Select, drag an addition to move it or drag a corner or end to resize or reshape it. Each download uses the current positions. Keyboard: Enter selects the next addition, the arrow keys move it, Alt with the arrow keys moves its end or corner, Shift takes larger steps.</p>
             </div>
 
             <!-- Text options -->
@@ -803,6 +807,13 @@
                     <input type="text" id="signatureSigner" value="Max Mustermann" maxlength="100">
                 </div>
                 <div class="form-group">
+                    <label for="signatureStyle">Style</label>
+                    <select id="signatureStyle">
+                        <option value="sample">Clearly fake: MUSTER banner and TEST mark</option>
+                        <option value="realistic">Close to real, for classifier tests</option>
+                    </select>
+                </div>
+                <div class="form-group">
                     <label for="signatureTime">Signing time (UTC)</label>
                     <input type="text" id="signatureTime" placeholder="Now, or 2026-12-07T10:15:00Z" spellcheck="false">
                 </div>
@@ -868,6 +879,7 @@
                 <canvas id="pdfCanvas" role="img" aria-label="PDF preview"></canvas>
                 <span id="placementStatus" class="sr-only" role="status"></span>
                 <div id="canvasGuide" aria-hidden="true" hidden></div>
+                <div id="selectionLayer" aria-hidden="true" hidden></div>
             </div>
         </main>
     </div>
@@ -885,10 +897,10 @@
 <script type="application/json" id="defaultConfig">
 {
     "_description": "PDF Editor Configuration — Editable on-page. Supports editing existing PDFs with text, annotations, and disclaimer overlay.",
-    "_version": "3.1.0",
+    "_version": "3.2.0",
     "app": {
         "name": "PDF Editor",
-        "version": "3.1.0",
+        "version": "3.2.0",
         "lang": "en"
     },
     "disclaimer": {

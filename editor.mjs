@@ -71,6 +71,7 @@ let drag;
 let textPoint;
 let placementStart;
 let keyboardPoint;
+let selection;
 let debug = new URLSearchParams(location.search).get('debug') === 'true';
 let fontBytes;
 
@@ -810,10 +811,17 @@ const testSignatureRows = [
     ['Hinweis', 'Keine echte und keine qualifizierte elektronische Signatur, ohne Rechtswirkung. ' +
         'Not a real or qualified electronic signature; it has no legal effect.']
 ];
+// The close-to-real style keeps the neutral PDF-AS layout and wording, without any banner, logo or trust claim.
+// The test certificate and the notice still say that the signature is a test without legal effect.
+const realisticSignatureRows = [
+    ['Methode', 'ETSI.CAdES.detached, RSA-SHA256'],
+    ['Prüfinformation', 'Informationen zur Prüfung der elektronischen Signatur finden Sie unter: https://www.signaturpruefung.gv.at'],
+    ['Hinweis', 'Testsignatur ohne Rechtswirkung.']
+];
 const signaturePlaceholder = 8192;
 const unsetRange = PDFName.of('**********');
 
-function testSignatureSettings(signer, signedAt) {
+function testSignatureSettings(signer, signedAt, style) {
     signer = signer.replace(/\s+/g, ' ').trim();
     if (!signer || signer.length > 100) throw new Error('Enter a signer name of 1 to 100 characters.');
     const time = signedAt.trim() || new Date().toISOString().slice(0, 19) + 'Z';
@@ -821,11 +829,13 @@ function testSignatureSettings(signer, signedAt) {
     if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(time) || isNaN(date) || date.toISOString().slice(0, 19) + 'Z' !== time) {
         throw new Error('Enter the signing time in UTC, for example 2026-12-07T10:15:00Z.');
     }
-    return { signer, signedAt: time, date };
+    return { signer, signedAt: time, date, style };
 }
 
 function drawTestSignature(document, page, signature, labelFont, valueFont) {
-    const size = 8, leading = 10, pad = 4, red = rgb(0.75, 0.05, 0.05), black = rgb(0, 0, 0), white = rgb(1, 1, 1);
+    const size = 8, leading = 10, pad = 4, black = rgb(0, 0, 0), white = rgb(1, 1, 1);
+    const realistic = signature.style === 'realistic';
+    const red = realistic ? rgb(0.3, 0.3, 0.3) : rgb(0.75, 0.05, 0.05);
     const angle = (page.getRotation().angle % 360 + 360) % 360;
     const box = page.getCropBox();
     const [visibleWidth, visibleHeight] = angle % 180 ? [box.height, box.width] : [box.width, box.height];
@@ -848,36 +858,37 @@ function drawTestSignature(document, page, signature, labelFont, valueFont) {
         }
         return parts;
     });
-    const heading = wrap('MUSTER – UNGÜLTIGE TESTSIGNATUR · SAMPLE – INVALID TEST SIGNATURE', labelFont, width, 9);
+    const heading = realistic ? [] : wrap('MUSTER – UNGÜLTIGE TESTSIGNATUR · SAMPLE – INVALID TEST SIGNATURE', labelFont, width, 9);
     const rows = [
         ['Unterzeichner', signature.signer],
         ['Datum/Zeit-UTC', signature.signedAt],
         ['Aussteller-Zertifikat', testSigner.issuer],
         ['Serien-Nr.', testSigner.serial],
-        ...testSignatureRows
+        ...realistic ? realisticSignatureRows : testSignatureRows
     ].map(([label, value]) => {
         const labels = wrap(label, labelFont, labelWidth);
         const values = wrap(value, valueFont, width - markWidth - labelWidth);
         return { labels, values, height: Math.max(labels.length, values.length) * leading + 2 * pad };
     });
-    const headingHeight = heading.length * 11 + 2 * pad;
+    const headingHeight = heading.length && heading.length * 11 + 2 * pad;
     const height = headingHeight + rows.reduce((sum, row) => sum + row.height, 0);
     const top = 24 + height;
     const left = (visibleWidth - width) / 2;
     page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...matrix));
     page.drawRectangle({ x: left, y: top - height, width, height, color: white, borderColor: black, borderWidth: 0.5 });
-    page.drawRectangle({ x: left, y: top - headingHeight, width, height: headingHeight, color: red });
+    if (headingHeight) page.drawRectangle({ x: left, y: top - headingHeight, width, height: headingHeight, color: red });
     for (const [index, line] of heading.entries()) {
         page.drawText(line, { x: left + pad, y: top - pad - 8 - index * 11, size: 9, font: labelFont, color: white });
     }
-    // Our own test mark in place of the official signature logo.
+    // Our own mark in place of the official signature logo.
     const markTop = top - headingHeight;
     const markHeight = height - headingHeight;
     page.drawRectangle({ x: left + pad, y: markTop - markHeight + pad, width: markWidth - 2 * pad, height: markHeight - 2 * pad,
         borderColor: red, borderWidth: 1.5 });
-    for (const [index, [text, textSize]] of [['TEST', 14], ['MUSTER', 7], ['UNGÜLTIG', 7]].entries()) {
+    const marks = realistic ? [['SIGNATUR', 7, -2.5]] : [['TEST', 14, 8], ['MUSTER', 7, -6], ['UNGÜLTIG', 7, -16]];
+    for (const [text, textSize, offset] of marks) {
         const textWidth = labelFont.widthOfTextAtSize(text, textSize);
-        page.drawText(text, { x: left + (markWidth - textWidth) / 2, y: markTop - markHeight / 2 + 8 - index * 10 - (index && 4),
+        page.drawText(text, { x: left + (markWidth - textWidth) / 2, y: markTop - markHeight / 2 + offset,
             size: textSize, font: labelFont, color: red });
     }
     let rowTop = markTop;
@@ -902,7 +913,8 @@ function drawTestSignature(document, page, signature, labelFont, valueFont) {
         Contents: PDFHexString.of('0'.repeat(signaturePlaceholder)),
         M: PDFString.fromDate(signature.date),
         Name: PDFHexString.fromText(signature.signer),
-        Reason: PDFHexString.fromText('UNGÜLTIGE TESTSIGNATUR, nur für Testdaten und Tests. INVALID TEST SIGNATURE, for test data and testing only.')
+        Reason: PDFHexString.fromText(realistic ? 'Testsignatur ohne Rechtswirkung. Test signature without legal effect.'
+            : 'UNGÜLTIGE TESTSIGNATUR, nur für Testdaten und Tests. INVALID TEST SIGNATURE, for test data and testing only.')
     }));
     const form = document.catalog.getOrCreateAcroForm();
     const field = context.register(context.obj({
@@ -966,7 +978,7 @@ function getOutput(state) {
     const edits = state.edits.slice();
     const rotations = new Map(state.rotations);
     const disclaimer = disclaimerSettings();
-    const signature = byId('signatureCheckbox').checked && [byId('signatureSigner').value, byId('signatureTime').value];
+    const signature = byId('signatureCheckbox').checked && [byId('signatureSigner').value, byId('signatureTime').value, byId('signatureStyle').value];
 
     const output = (async () => {
         if (!edits.length && !rotations.size && !disclaimer.text && !signature) return state.bytes;
@@ -1057,6 +1069,7 @@ async function renderPDFPreview({ keepTextAnchor = false } = {}) {
     const pageIndex = currentPage;
     renderTask?.cancel();
     view = undefined;
+    byId('selectionLayer').hidden = true;
     clearPlacement(undefined, keepTextAnchor);
     delete canvas.dataset.page;
     canvas.setAttribute('aria-busy', 'true');
@@ -1115,6 +1128,7 @@ async function renderPDFPreview({ keepTextAnchor = false } = {}) {
             keyboardPoint = viewportPoint(viewport, textPoint);
             showGuide(keyboardPoint);
         }
+        showSelection();
     } catch (error) {
         if (request !== renderVersion) return;
         if (previewTask) {
@@ -1141,6 +1155,8 @@ function selectTool(tool, announce = false) {
     }
     clearPlacement();
     currentTool = tool;
+    selection = undefined;
+    byId('selectionLayer').hidden = true;
     for (const button of toolButtons) {
         const active = button.dataset.tool === tool;
         button.classList.toggle('active', active);
@@ -1153,8 +1169,8 @@ function selectTool(tool, announce = false) {
     const annotation = config.editor.annotations[tool];
     if (annotation) byId('annotationColor').value = colorValue(annotation.defaultColor, '#000000');
     paper.className = 'preview-paper tool-' + tool;
-    canvas.tabIndex = tool === 'select' ? -1 : 0;
-    canvas.setAttribute('aria-describedby', tool === 'text' ? 'textPlacementHelp' : 'annotationPlacementHelp');
+    canvas.tabIndex = 0;
+    canvas.setAttribute('aria-describedby', { select: 'selectHelp', text: 'textPlacementHelp' }[tool] ?? 'annotationPlacementHelp');
     if (announce) log('Tool: ' + tools[tool]);
 }
 
@@ -1213,8 +1229,16 @@ function showGuide(start, end) {
 }
 
 canvas.addEventListener('pointerdown', event => {
-    if (!view || !event.isPrimary || event.button !== 0 || currentTool === 'select') return;
+    if (!view || !event.isPrimary || event.button !== 0) return;
     const position = pointerPosition(event);
+    if (currentTool === 'select') {
+        const target = editAt(position);
+        selectEdit(target?.index);
+        if (!target) return;
+        drag = { position, pointer: event.pointerId, target };
+        canvas.setPointerCapture(event.pointerId);
+        return;
+    }
     if (currentTool === 'text') {
         textPoint = point(view.viewport, position.x, position.y);
         showGuide(position);
@@ -1226,38 +1250,61 @@ canvas.addEventListener('pointerdown', event => {
 });
 
 canvas.addEventListener('pointermove', event => {
-    if (drag?.pointer === event.pointerId && view) showGuide(drag.position, pointerPosition(event));
+    if (drag?.pointer !== event.pointerId || !view) return;
+    if (drag.target) showSelection(draggedPoints(drag.target, drag.position, pointerPosition(event)));
+    else showGuide(drag.position, pointerPosition(event));
 });
 
 canvas.addEventListener('pointerup', event => {
     if (!view || drag?.pointer !== event.pointerId) return;
     const start = drag.position;
     const end = pointerPosition(event);
+    const { target } = drag;
     clearPlacement();
+    if (target) {
+        if (start.x !== end.x || start.y !== end.y) dragEdit(target, start, end);
+        else selectEdit(target.index);
+        return;
+    }
     if (!placeAnnotation(start, end)) {
         placementStart = start;
         showGuide(start);
     }
 });
-canvas.addEventListener('pointercancel', clearPlacement);
+canvas.addEventListener('pointercancel', event => {
+    clearPlacement(event);
+    showSelection();
+});
 
-function placeAnnotation(start, end) {
-    const { viewport, page, scale, unit } = view;
-    const shape = byId('shapeType').value;
-    const linear = currentTool === 'underline' || currentTool === 'shape' && shape === 'arrow';
+// A graphic needs a visible extent: two scaled points in length, or in both directions for areas.
+function tooSmall(type, shape, start, end) {
+    const { scale } = view;
     const dx = Math.abs(start.x - end.x);
     const dy = Math.abs(start.y - end.y);
-    const tooShort = currentTool === 'underline' ? dx < 2 * scale : Math.hypot(dx, dy) < 2 * scale;
-    if (linear ? tooShort : Math.min(dx, dy) < 2 * scale) return false;
+    if (type === 'underline') return dx < 2 * scale;
+    if (shape === 'arrow' && type === 'shape') return Math.hypot(dx, dy) < 2 * scale;
+    return Math.min(dx, dy) < 2 * scale;
+}
 
-    if (currentTool === 'underline') start.y = end.y = Math.max(start.y, end.y);
+// Whether a graphic, with its stroke and arrowhead, would cover an existing PDF annotation.
+function graphicCovered(type, shape, start, end) {
+    const { scale } = view;
     const bounds = [start, end];
-    if (currentTool === 'shape' && shape === 'arrow') bounds.push(...arrowHead(start, end, 10 * scale));
-    const halfStroke = (currentTool === 'highlight' ? 0 : currentTool === 'underline' ? 0.75 : 1) * scale;
+    if (type === 'shape' && shape === 'arrow') bounds.push(...arrowHead(start, end, 10 * scale));
+    const halfStroke = (type === 'highlight' ? 0 : type === 'underline' ? 0.75 : 1) * scale;
     const xs = bounds.map(p => p.x);
     const ys = bounds.map(p => p.y);
-    if (coveredByAnnotation(view, Math.min(...xs) - halfStroke, Math.min(...ys) - halfStroke,
-        Math.max(...xs) + halfStroke, Math.max(...ys) + halfStroke)) {
+    return coveredByAnnotation(view, Math.min(...xs) - halfStroke, Math.min(...ys) - halfStroke,
+        Math.max(...xs) + halfStroke, Math.max(...ys) + halfStroke);
+}
+
+function placeAnnotation(start, end) {
+    const { viewport, page, unit } = view;
+    const shape = byId('shapeType').value;
+    if (tooSmall(currentTool, shape, start, end)) return false;
+
+    if (currentTool === 'underline') start.y = end.y = Math.max(start.y, end.y);
+    if (graphicCovered(currentTool, shape, start, end)) {
         clearPlacement();
         toast(coveredMessage, 'error');
         return true;
@@ -1281,8 +1328,120 @@ function editName({ type, shape }) {
     return type === 'shape' ? shapeLabels[shape] : tools[type];
 }
 
+// ── Select: move, resize and reshape additions until the PDF is downloaded ──
+const grip = 8;
+// Which end supplies a handle's x and y: the two ends, then the other two corners of a box.
+const handleOwners = [[0, 0], [1, 1], [0, 1], [1, 0]];
+
+function editPoints(edit) {
+    const toView = pdfPoint => viewportPoint(view.viewport, pdfPoint);
+    return (edit.type === 'text' ? [edit.position, ...edit.box] : [edit.start, edit.end]).map(toView);
+}
+
+function editHandles(edit, [a, b]) {
+    // Text only moves. Lines have their two ends; areas have four corners.
+    if (edit.type === 'text') return [];
+    if (edit.type === 'underline' || edit.shape === 'arrow') return [a, b];
+    return handleOwners.map(([x, y]) => ({ x: [a, b][x].x, y: [a, b][y].y }));
+}
+
+function editAt(position) {
+    for (let index = session.edits.length - 1; index >= 0; index--) {
+        const edit = session.edits[index];
+        if (edit.page !== view.page) continue;
+        const points = editPoints(edit);
+        const handle = editHandles(edit, points).findIndex(p => Math.hypot(p.x - position.x, p.y - position.y) <= grip);
+        if (handle >= 0) return { index, handle };
+        const [a, b] = edit.type === 'text' ? points.slice(1) : points;
+        if (edit.type === 'underline' || edit.shape === 'arrow') {
+            const length = Math.hypot(b.x - a.x, b.y - a.y);
+            const along = Math.max(0, Math.min(1, ((position.x - a.x) * (b.x - a.x) + (position.y - a.y) * (b.y - a.y)) / length ** 2));
+            if (Math.hypot(a.x + along * (b.x - a.x) - position.x, a.y + along * (b.y - a.y) - position.y) <= grip) return { index, handle };
+        } else if (position.x >= Math.min(a.x, b.x) - grip && position.x <= Math.max(a.x, b.x) + grip &&
+            position.y >= Math.min(a.y, b.y) - grip && position.y <= Math.max(a.y, b.y) + grip) {
+            return { index, handle };
+        }
+    }
+}
+
+// The viewport points of an addition after dragging it, or one of its handles, from one point to another.
+function draggedPoints({ index, handle }, from, to) {
+    const edit = session.edits[index];
+    const { width, height } = view.viewport;
+    const points = editPoints(edit);
+    const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+    if (handle < 0) {
+        // The whole addition stays on the page.
+        const xs = points.map(p => p.x);
+        const ys = points.map(p => p.y);
+        const dx = clamp(to.x - from.x, -Math.min(...xs), width - Math.max(...xs));
+        const dy = clamp(to.y - from.y, -Math.min(...ys), height - Math.max(...ys));
+        return points.map(p => ({ x: p.x + dx, y: p.y + dy }));
+    }
+    const [xOwner, yOwner] = handleOwners[handle];
+    points[xOwner].x = clamp(to.x, 0, width);
+    // An underline stays horizontal.
+    if (edit.type !== 'underline') points[yOwner].y = clamp(to.y, 0, height);
+    return points;
+}
+
+function dragEdit(target, from, to) {
+    const edit = session.edits[target.index];
+    const points = draggedPoints(target, from, to);
+    if (edit.type !== 'text' && tooSmall(edit.type, edit.shape, ...points)) {
+        toast('The ' + editName(edit).toLowerCase() + ' would be too small.', 'error');
+        return;
+    }
+    if (edit.type === 'text' ? coveredByAnnotation(view, points[1].x, points[1].y, points[2].x, points[2].y)
+        : graphicCovered(edit.type, edit.shape, ...points)) {
+        toast(coveredMessage, 'error');
+        return;
+    }
+    const pdfPoints = points.map(p => point(view.viewport, p.x, p.y));
+    // Replace the edit, so an export that is already running keeps its snapshot.
+    session.edits[target.index] = edit.type === 'text'
+        ? { ...edit, position: pdfPoints[0], box: pdfPoints.slice(1) }
+        : { ...edit, start: pdfPoints[0], end: pdfPoints[1] };
+    selection = target.index;
+    updateDocument();
+    toast(editName(edit) + (target.handle < 0 ? ' moved' : ' resized'));
+}
+
+function showSelection(points) {
+    const layer = byId('selectionLayer');
+    const edit = session?.edits[selection];
+    if (!view || !edit || edit.page !== view.page) {
+        layer.hidden = true;
+        return;
+    }
+    points ??= editPoints(edit);
+    const [a, b] = edit.type === 'text' ? points.slice(1) : points;
+    const percent = (value, total) => value / total * 100 + '%';
+    const { width, height } = view.viewport;
+    layer.hidden = false;
+    layer.replaceChildren(...[[Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y), 'selection-box'],
+        ...editHandles(edit, [a, b]).map(p => [p.x, p.y, 0, 0, 'selection-handle'])].map(([x, y, w, h, name]) => {
+        const element = document.createElement('div');
+        element.className = name;
+        Object.assign(element.style, { left: percent(x, width), top: percent(y, height) });
+        // Handles keep their fixed CSS size.
+        if (name === 'selection-box') Object.assign(element.style, { width: percent(w, width), height: percent(h, height) });
+        return element;
+    }));
+}
+
+function selectEdit(index) {
+    selection = index;
+    showSelection();
+    if (index !== undefined) byId('placementStatus').textContent = editName(session.edits[index]) + ' selected on page ' + (view.page + 1);
+}
+
 canvas.addEventListener('keydown', event => {
-    if (!view || currentTool === 'select') return;
+    if (!view) return;
+    if (currentTool === 'select') {
+        selectionKey(event);
+        return;
+    }
     const { width, height } = view.viewport;
     const position = keyboardPoint || { x: width / 2, y: height / 2 };
     const step = (event.shiftKey ? 10 : 1) * view.scale;
@@ -1304,6 +1463,38 @@ canvas.addEventListener('keydown', event => {
     }
     event.preventDefault();
     showPosition(position);
+});
+
+// Enter or Space selects the next addition on the page, the arrows move it, Alt with the arrows moves its
+// end or second corner, Shift takes larger steps, and Escape clears the selection.
+function selectionKey(event) {
+    const onPage = session.edits.flatMap((edit, index) => edit.page === view.page ? [index] : []);
+    const step = (event.shiftKey ? 10 : 1) * view.scale;
+    const offset = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
+    const edit = session.edits[selection];
+    if (event.key === 'Enter' || event.key === ' ') {
+        if (onPage.length) selectEdit(onPage[(onPage.indexOf(selection) + 1) % onPage.length]);
+        else toast('There are no additions on this page', 'warning');
+    } else if (event.key === 'Escape') {
+        selectEdit(undefined);
+        byId('placementStatus').textContent = 'Selection cleared';
+    } else if (offset && edit?.page === view.page) {
+        const handle = event.altKey && edit.type !== 'text' ? 1 : -1;
+        const from = handle < 0 ? { x: 0, y: 0 } : editHandles(edit, editPoints(edit))[1];
+        dragEdit({ index: selection, handle }, from, { x: from.x + offset[0], y: from.y + offset[1] });
+    } else {
+        return;
+    }
+    event.preventDefault();
+}
+
+// The CLI and MCP drag between exact page fractions with Select through this event, the same path as a pointer.
+canvas.addEventListener('dragpoints', ({ detail: { from: [x1, y1], to: [x2, y2] } }) => {
+    const { width, height } = view.viewport;
+    const from = { x: x1 * width, y: y1 * height };
+    const target = editAt(from);
+    if (!target) toast('There is no addition at this point. Choose a point on an addition you added.', 'error');
+    else dragEdit(target, from, { x: x2 * width, y: y2 * height });
 });
 
 // The CLI and MCP choose exact page fractions through this event; the keyboard uses the same path.
@@ -1413,10 +1604,17 @@ async function applyText() {
             const top = position.y + (index * 1.2 * size - fontAscent(font, size)) * units;
             return coveredByAnnotation(placement, left, top, right, top + font.heightAtSize(size) * units);
         })) throw new Error(coveredMessage);
+        const width = Math.max(...lines.map(line => line.embedding
+            ? bidiLineWidth(font, line.paragraph, line.embedding, line.start, line.text.length, size)
+            : drawnTextWidth(font, line.text, size)));
+        const descent = font.heightAtSize(size) - fontAscent(font, size);
         state.edits.push({
             type: 'text', page, text: lines.map(line => line.text).join('\n'), lines, color, face, size,
             angle: viewport.rotation,
-            position: point(viewport, position.x, position.y)
+            position: point(viewport, position.x, position.y),
+            // The text's extent, for selecting and moving it.
+            box: [point(viewport, position.x, position.y - fontAscent(font, size) * units),
+                point(viewport, position.x + width * units, position.y + ((lines.length - 1) * size * 1.2 + descent) * units)]
         });
         if (input.value === draft) input.value = '';
         updateDocument();
@@ -1527,7 +1725,7 @@ for (const id of ['disclaimerCheckbox', 'disclaimerPosition', 'disclaimerColor',
     });
 }
 byId('disclaimerText').addEventListener('input', updateDisclaimerLabel);
-for (const id of ['signatureCheckbox', 'signatureSigner', 'signatureTime']) byId(id).addEventListener('change', updateDocument);
+for (const id of ['signatureCheckbox', 'signatureSigner', 'signatureTime', 'signatureStyle']) byId(id).addEventListener('change', updateDocument);
 for (const id of ['shapeType', 'shapeFill']) byId(id).addEventListener('change', updateFillOptions);
 byId('zoomSelect').addEventListener('change', event => {
     zoom = event.target.value;
@@ -1542,6 +1740,7 @@ byId('refreshBtn').addEventListener('click', renderPDFPreview);
 byId('resetBtn').addEventListener('click', resetEditor);
 byId('undoBtn').addEventListener('click', () => {
     const edit = session.edits.pop();
+    selection = undefined;
     updateDocument();
     toast(editName(edit) + ' removed from page ' + (edit.page + 1));
     if (!session.edits.length) canvas.focus();

@@ -252,9 +252,17 @@
   "E-F21": [
     "adds a visible PDF-AS-style test signature that verifies but is marked invalid and untrusted",
     "draws the test signature upright on a rotated last page and wraps long Unicode names",
+    "draws the close-to-real style without the MUSTER banner, still marked as a test without legal effect",
     "rejects an empty or overlong signer and impossible signing times",
     "clears the signature values of a signed source and adds one valid test signature",
     "the single file and the served editor export identical bytes for the same edits and test signature"
+  ],
+  "E-F22": [
+    "Select moves and resizes a rectangle, keeps it on the page and rejects a too-small result or an empty point",
+    "Select reshapes arrow and underline ends, keeps an underline horizontal and moves text",
+    "Select works from the keyboard and clears its selection on undo and on other pages",
+    "Select drags with the pointer, previews the drag, restores it when cancelled and selects with a click",
+    "Select refuses to move additions under an existing PDF annotation"
   ],
   "E-N01": [
     "opens and downloads an unmodified PDF byte-for-byte at phone width using only the app origin",

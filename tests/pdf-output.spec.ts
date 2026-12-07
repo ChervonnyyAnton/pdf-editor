@@ -46,7 +46,10 @@ test('renders original content and keeps edits across page changes, rotation and
   expect(exported.getPageCount()).toBe(2);
   expect(exported.getPage(0).getRotation().angle).toBe(180);
 
+  // Reset asks before discarding the edit; it clears the rendered page.
+  page.once('dialog', dialog => dialog.accept());
   await page.locator('#resetBtn').click();
+  await expect(canvas).not.toHaveAttribute('data-page');
   await page.locator('#disclaimerCheckbox').uncheck();
   await page.locator('#fileInput').setInputFiles({ ...input, buffer: exports[0] });
   await expect(canvas).toHaveAttribute('data-page', '1');
