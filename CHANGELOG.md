@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.2.1
+
+### Fixed
+
+- The same page fractions now give the same PDF bytes in any browser window size, so the web app and the single file match the CLI and MCP byte for byte. Preview pixels depend on the window, and their floating-point noise reached the PDF coordinates; coordinates are now rounded to a millionth of a point.
+
 ## 3.2.0
 
 ### New

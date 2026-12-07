@@ -333,6 +333,7 @@
   },
   "E-N08": [
     "the single file and the served editor export identical bytes for the same edits and test signature",
-    "focus stays on Apply and the page buttons, exact page fractions reach the edge, and at most three notices show"
+    "focus stays on Apply and the page buttons, exact page fractions reach the edge, and at most three notices show",
+    "the same page fractions give the same PDF bytes in any window size, as in the CLI and MCP"
   ]
 }

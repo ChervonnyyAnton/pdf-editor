@@ -246,3 +246,36 @@ test('Select refuses to move additions under an existing PDF annotation', async 
   expect(await colorsAt(page, path, [[0.2, 0.1, 'red']])).toEqual([true]);
   expect(execFileSync('pdftotext', [path, '-'], { encoding: 'utf8' })).toContain('Visible');
 });
+
+test('the same page fractions give the same PDF bytes in any window size, as in the CLI and MCP', async ({ browser }) => {
+  const doc = await PDFDocument.create();
+  doc.addPage([595, 842]);
+  const source = Buffer.from(await doc.save());
+  const outputs: Buffer[] = [];
+  for (const width of [1440, 1000, 700]) {
+    const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    await page.goto('./');
+    await page.locator('#disclaimerCheckbox').uncheck();
+    await page.locator('#fileInput').setInputFiles({ name: 'window.pdf', mimeType: 'application/pdf', buffer: source });
+    await expect(canvas(page)).toHaveAttribute('data-page', '1');
+    await add(page, 'rect', [0.1, 0.13], [0.37, 0.29], '#ff0000');
+    await page.locator('[data-tool=text]').click();
+    await choose(page, [0.15, 0.7]);
+    await page.getByLabel('Enter text to place').fill('Same bytes');
+    await page.getByRole('button', { name: 'Apply text to PDF' }).click();
+    await expect(toast(page)).toHaveText('Text added');
+    await ready(page);
+    await page.locator('[data-tool=select]').click();
+    await drag(page, [0.2, 0.13], [0.6, 0.5]);
+    await expect(toast(page)).toHaveText('Rectangle moved');
+    await ready(page);
+    await drag(page, [0.16, 0.695], [0.43, 0.81]);
+    await expect(toast(page)).toHaveText('Text moved');
+    await ready(page);
+    outputs.push(await readFile(await download(page)));
+    await context.close();
+  }
+  expect(outputs[1].equals(outputs[0])).toBe(true);
+  expect(outputs[2].equals(outputs[0])).toBe(true);
+});

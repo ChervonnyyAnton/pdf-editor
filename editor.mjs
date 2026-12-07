@@ -587,8 +587,11 @@ function drawBidiText(document, page, font, edit, color) {
 }
 
 function point(viewport, x, y) {
+    // Preview pixels depend on the window size. Rounding to a millionth of a point removes their floating-point
+    // noise, so the same page fractions give the same PDF bytes in every window, the CLI and MCP.
+    const exact = value => Math.round(value * 1e6) / 1e6 || 0;
     const [pdfX, pdfY] = viewport.convertToPdfPoint(x, y);
-    return { x: pdfX, y: pdfY };
+    return { x: exact(pdfX), y: exact(pdfY) };
 }
 
 function viewportPoint(viewport, pdfPoint) {
