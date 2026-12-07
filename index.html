@@ -386,6 +386,8 @@
             accent-color: var(--primary);
         }
 
+        .signature-warning { color: var(--danger); font-size: 0.8rem; margin: 0 0 0.4rem; }
+
         /* ── Canvas annotation markers ──────────────────── */
         .annotation-marker {
             position: absolute;
@@ -788,6 +790,24 @@
                 </div>
             </div>
 
+            <!-- Test signature -->
+            <div class="card">
+                <h2 class="card-title">✍️ Test signature</h2>
+                <p class="signature-warning" id="signatureWarning">Fake and invalid, for test data and testing only. It is not a real or qualified electronic signature.</p>
+                <label class="disclaimer-checkbox">
+                    <input type="checkbox" id="signatureCheckbox" aria-describedby="signatureWarning">
+                    <span>Add an invalid test signature</span>
+                </label>
+                <div class="form-group" style="margin-top:0.35rem;">
+                    <label for="signatureSigner">Signer</label>
+                    <input type="text" id="signatureSigner" value="Max Mustermann" maxlength="100">
+                </div>
+                <div class="form-group">
+                    <label for="signatureTime">Signing time (UTC)</label>
+                    <input type="text" id="signatureTime" placeholder="Now, or 2026-12-07T10:15:00Z" spellcheck="false">
+                </div>
+            </div>
+
             <!-- Actions -->
             <div class="card">
                 <div class="btn-row">
@@ -865,10 +885,10 @@
 <script type="application/json" id="defaultConfig">
 {
     "_description": "PDF Editor Configuration — Editable on-page. Supports editing existing PDFs with text, annotations, and disclaimer overlay.",
-    "_version": "3.0.0",
+    "_version": "3.1.0",
     "app": {
         "name": "PDF Editor",
-        "version": "3.0.0",
+        "version": "3.1.0",
         "lang": "en"
     },
     "disclaimer": {

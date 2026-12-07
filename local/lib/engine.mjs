@@ -200,7 +200,7 @@ async function download(page, output, allowRemoveSignatures, signal) {
 
 export async function editPDF(request, signal) {
     signal?.throwIfAborted();
-    const { input, output, config, disclaimer, operations, allowRemoveSignatures } = editInput.parse(request);
+    const { input, output, config, disclaimer, operations, allowRemoveSignatures, testSignature } = editInput.parse(request);
     const [source, destination] = await Promise.all([documentInput(input), outputPath(output)]);
     return withPage(async page => {
         if (config !== undefined) {
@@ -211,6 +211,11 @@ export async function editPDF(request, signal) {
             await status(page, { since, ready: 'Configuration saved' });
         }
         if (disclaimer !== 'default') await page.getByLabel('Enable disclaimer').setChecked(disclaimer === 'on');
+        if (testSignature) {
+            await page.getByLabel('Add an invalid test signature').check();
+            await page.getByLabel('Signer', { exact: true }).fill(testSignature.signer);
+            await page.getByLabel('Signing time (UTC)').fill(testSignature.signedAt ?? '');
+        }
         const pages = await open(page, source);
         const textStyle = await page.evaluate(() => ({
             font: document.getElementById('textFont').value,

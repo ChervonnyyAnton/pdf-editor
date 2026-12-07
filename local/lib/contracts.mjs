@@ -25,4 +25,9 @@ export const editInput = inspectInput.extend({
     config: z.record(z.string(), z.unknown()).optional(),
     disclaimer: z.enum(['default', 'on', 'off']).default('default'),
     allowRemoveSignatures: z.boolean().default(false),
+    // A fake, invalid signature for test data only; see the README.
+    testSignature: z.strictObject({
+        signer: z.string().min(1).max(100),
+        signedAt: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/).optional(),
+    }).optional(),
 });

@@ -23,7 +23,7 @@ async function prepareWorker() {
     pdfWorker = await workerModule;
 }
 
-const { PDFArray, PDFDict, PDFDocument, PDFName, StandardFonts, breakTextIntoLines, degrees, isStandardFont, rgb } = window.PDFLib;
+const { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFString, StandardFonts, breakTextIntoLines, degrees, isStandardFont, rgb } = window.PDFLib;
 const { PDFHexString, PDFOperator, beginText, concatTransformationMatrix, endMarkedContent, endText,
     popGraphicsState, pushGraphicsState, setFillingRgbColor, setFontAndSize, setTextMatrix, showText } = window.PDFLib;
 const bidi = bidiFactory();
@@ -760,20 +760,223 @@ async function drawDisclaimer(document, pages, source, rotations, cache, setting
     }
 }
 
+// SHA-256 in plain JavaScript: crypto.subtle exists only on https and localhost.
+function sha256(bytes) {
+    const primes = [];
+    for (let n = 2; primes.length < 64; n++) {
+        if (primes.every(prime => n % prime)) primes.push(n);
+    }
+    // Round constants: the fractional parts of the cube and square roots of the first primes.
+    const k = primes.map(prime => Math.pow(prime, 1 / 3) * 2 ** 32 | 0);
+    let h = primes.slice(0, 8).map(prime => Math.pow(prime, 1 / 2) * 2 ** 32 | 0);
+    const padded = new Uint8Array((bytes.length + 72) >> 6 << 6);
+    padded.set(bytes);
+    padded[bytes.length] = 0x80;
+    const view = new DataView(padded.buffer);
+    view.setUint32(padded.length - 4, bytes.length * 8);
+    const rotate = (value, bits) => value >>> bits | value << (32 - bits);
+    const w = [];
+    for (let offset = 0; offset < padded.length; offset += 64) {
+        for (let i = 0; i < 64; i++) {
+            w[i] = i < 16 ? view.getUint32(offset + i * 4) : (rotate(w[i - 15], 7) ^ rotate(w[i - 15], 18) ^ w[i - 15] >>> 3) +
+                w[i - 16] + (rotate(w[i - 2], 17) ^ rotate(w[i - 2], 19) ^ w[i - 2] >>> 10) + w[i - 7] | 0;
+        }
+        let [a, b, c, d, e, f, g, last] = h;
+        for (let i = 0; i < 64; i++) {
+            const t1 = last + (rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25)) + (e & f ^ ~e & g) + k[i] + w[i] | 0;
+            const t2 = (rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22)) + (a & b ^ a & c ^ b & c) | 0;
+            [last, g, f, e, d, c, b, a] = [g, f, e, d + t1 | 0, c, b, a, t1 + t2 | 0];
+        }
+        h = [a, b, c, d, e, f, g, last].map((value, i) => value + h[i] | 0);
+    }
+    return h.map(value => (value >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+// ── Test signature ───────────────────────────────────────────────
+// A visible block in the layout of the Austrian PDF-AS signature block (A-Trust PDF Sign, ID Austria,
+// formerly Handy-Signatur) and a PAdES ETSI.CAdES.detached signature. It is a FAKE for test data:
+// the key below is published, so anyone can make this signature and no one can rely on it.
+const testSigner = {
+    certificate: 'MIIDpzCCAo+gAwIBAgIUVEVTVAAAAAAAAAAAAAAAAAAAAAEwDQYJKoZIhvcNAQELBQAwbDELMAkGA1UEBhMCQVQxMTAvBgNVBAoMKFBERiBDcmVhdG9yIHVuZCBQREYgRWRpdG9yIOKAkyBUZXN0ZGF0ZW4xKjAoBgNVBAMMIU1VU1RFUiBUZXN0c2lnbmF0dXIg4oCTIFVOR8OcTFRJRzAgFw0wMDAxMDEwMDAwMDBaGA8yMDk5MTIzMTIzNTk1OVowbDELMAkGA1UEBhMCQVQxMTAvBgNVBAoMKFBERiBDcmVhdG9yIHVuZCBQREYgRWRpdG9yIOKAkyBUZXN0ZGF0ZW4xKjAoBgNVBAMMIU1VU1RFUiBUZXN0c2lnbmF0dXIg4oCTIFVOR8OcTFRJRzCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBANzLhKaVnlbgaX0pYFpYS/fruKaHwvFvNGRn5JvTNVS1JGldmquuF3cvHBnjKwbZl+V9CmHCuNhS4WCSavOGsp5KtcX9Aol3JDWYcDtAD2EYrx5TyWiTbDacmkWZahIngfQSf0Eyc1EHEnv2ORZ7H1SPTRtH6PiOy8GuMBO3u4zMbrsPSleGWvrdrNRW4JYtrwFv+bI7RmMtGIM+c9OqAxlj//RvutOdhEJVLbtyndU+9IyLPXlSWZLZwYK5KrX1BafjihnF8axA/0Be6N0z/4je7fqgZcfx45I2R0sUcFSOVvMzRJlwuHy/CVeDkdgMdTGNt4FlCvZrl/nGCnneYt8CAwEAAaM/MD0wDgYDVR0PAQH/BAQDAgbAMAwGA1UdEwEB/wQCMAAwHQYDVR0OBBYEFO2gcKgLe8vs1vYHR7Fxj0FzUHFvMA0GCSqGSIb3DQEBCwUAA4IBAQC9vDtQqKR96in2OVtbr/5Nb6f7PQeyrA5S6qaZSohVPvkpNwfj5FOpxy4rKEawbstdZ0F7pLdsKy8xHPZlpj1oP+flV0q8+IZe9J+n4ZhagP1EF/ThsqKHNZMFZidutf3MyVTxwrtKrUOa7q6JTY+F22wOgoSqNXTZN0Fxb4kcqqP3nGooKOU1mTLzOpbNJtVi45URcH+J7Qa63RSX/yNm+peIhQWAYqkmQY9hD3veaJ0yRAkdgj3YCja3ZZTcwspFLDNj+vpv/T5V7fxF5Mkvr7HgTHRheaz+9yeC5fUjvA8D9WrpqJS3Eta4ym2Sxup6/W8H3HUZUNqm446d10eg',
+    issuerAndSerial: '308184306c310b30090603550406130241543131302f060355040a0c285044462043726561746f7220756e642050444620456469746f7220e280932054657374646174656e312a302806035504030c214d555354455220546573747369676e6174757220e2809320554e47c39c4c54494702145445535400000000000000000000000000000001',
+    modulus: 0xdccb84a6959e56e0697d29605a584bf7ebb8a687c2f16f346467e49bd33554b524695d9aabae17772f1c19e32b06d997e57d0a61c2b8d852e160926af386b29e4ab5c5fd028977243598703b400f6118af1e53c968936c369c9a45996a122781f4127f4132735107127bf639167b1f548f4d1b47e8f88ecbc1ae3013b7bb8ccc6ebb0f4a57865afaddacd456e0962daf016ff9b23b46632d18833e73d3aa031963fff46fbad39d8442552dbb729dd53ef48c8b3d79525992d9c182b92ab5f505a7e38a19c5f1ac40ff405ee8dd33ff88deedfaa065c7f1e39236474b1470548e56f333449970b87cbf09578391d80c75318db781650af66b97f9c60a79de62dfn,
+    privateExponent: 0x05fa1dd10e5434a37a079379212682fd30ddf7981c67d54e7bf892a323ddfc608ca7e73c220004abe8b69b4cf34658b24c3c6f59c8388da07248c1b417b6e29132085324ccd3aa8509fe3b2829eabe33b9bf19b1f021d35faf3f356abd4400296878c6f244eab4a08ecea7e16f3517a9c300698cc373558d07d164d3dd0cb2bc6d96f02968970e95a247098b45b071e6b690a21780c3a4ca197378269a3b8a9bfe2e1f4662e949b2ef66ed79b1684d82323c64ccb315a863b9e594a2213b0718f6b83cb10d65abe6c536769196825e76f5322932d68a09ef1bdca30a9c47cdb53669d18ba0670032a1ff2af54ceba56ca15ec43b49e2d00e3c74675101046149n,
+    issuer: 'CN=MUSTER Testsignatur – UNGÜLTIG, O=PDF Creator und PDF Editor – Testdaten, C=AT',
+    serial: '5445535400000000000000000000000000000001'
+};
+const testSignatureRows = [
+    ['Prüfinformation', 'UNGÜLTIG: mit einem öffentlich bekannten Testschlüssel erstellt, nur für Testdaten und Tests. ' +
+        'INVALID: made with a publicly known test key, for test data and testing only.'],
+    ['Hinweis', 'Keine echte und keine qualifizierte elektronische Signatur, ohne Rechtswirkung. ' +
+        'Not a real or qualified electronic signature; it has no legal effect.']
+];
+const signaturePlaceholder = 8192;
+const unsetRange = PDFName.of('**********');
+
+function testSignatureSettings(signer, signedAt) {
+    signer = signer.replace(/\s+/g, ' ').trim();
+    if (!signer || signer.length > 100) throw new Error('Enter a signer name of 1 to 100 characters.');
+    const time = signedAt.trim() || new Date().toISOString().slice(0, 19) + 'Z';
+    const date = new Date(time);
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(time) || isNaN(date) || date.toISOString().slice(0, 19) + 'Z' !== time) {
+        throw new Error('Enter the signing time in UTC, for example 2026-12-07T10:15:00Z.');
+    }
+    return { signer, signedAt: time, date };
+}
+
+function drawTestSignature(document, page, signature, labelFont, valueFont) {
+    const size = 8, leading = 10, pad = 4, red = rgb(0.75, 0.05, 0.05), black = rgb(0, 0, 0), white = rgb(1, 1, 1);
+    const angle = (page.getRotation().angle % 360 + 360) % 360;
+    const box = page.getCropBox();
+    const [visibleWidth, visibleHeight] = angle % 180 ? [box.height, box.width] : [box.width, box.height];
+    // Draw in visible coordinates: this matrix maps them onto the rotated page.
+    const matrix = {
+        0: [1, 0, 0, 1, box.x, box.y],
+        90: [0, 1, -1, 0, box.x + box.width, box.y],
+        180: [-1, 0, 0, -1, box.x + box.width, box.y + box.height],
+        270: [0, -1, 1, 0, box.x, box.y + box.height]
+    }[angle];
+    const width = Math.min(visibleWidth - 48, 480);
+    const markWidth = width / 7;
+    const labelWidth = (width - markWidth) / 5;
+    const wrap = (text, font, cell, textSize = size) => breakTextIntoLines(text, [' ', '-', '/', ','], cell - 2 * pad,
+        part => font.widthOfTextAtSize(part, textSize)).flatMap(line => {
+        const parts = [''];
+        for (const char of line) {
+            if (parts.at(-1) && font.widthOfTextAtSize(parts.at(-1) + char, textSize) > cell - 2 * pad) parts.push('');
+            parts[parts.length - 1] += char;
+        }
+        return parts;
+    });
+    const heading = wrap('MUSTER – UNGÜLTIGE TESTSIGNATUR · SAMPLE – INVALID TEST SIGNATURE', labelFont, width, 9);
+    const rows = [
+        ['Unterzeichner', signature.signer],
+        ['Datum/Zeit-UTC', signature.signedAt],
+        ['Aussteller-Zertifikat', testSigner.issuer],
+        ['Serien-Nr.', testSigner.serial],
+        ...testSignatureRows
+    ].map(([label, value]) => {
+        const labels = wrap(label, labelFont, labelWidth);
+        const values = wrap(value, valueFont, width - markWidth - labelWidth);
+        return { labels, values, height: Math.max(labels.length, values.length) * leading + 2 * pad };
+    });
+    const headingHeight = heading.length * 11 + 2 * pad;
+    const height = headingHeight + rows.reduce((sum, row) => sum + row.height, 0);
+    const top = 24 + height;
+    const left = (visibleWidth - width) / 2;
+    page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...matrix));
+    page.drawRectangle({ x: left, y: top - height, width, height, color: white, borderColor: black, borderWidth: 0.5 });
+    page.drawRectangle({ x: left, y: top - headingHeight, width, height: headingHeight, color: red });
+    for (const [index, line] of heading.entries()) {
+        page.drawText(line, { x: left + pad, y: top - pad - 8 - index * 11, size: 9, font: labelFont, color: white });
+    }
+    // Our own test mark in place of the official signature logo.
+    const markTop = top - headingHeight;
+    const markHeight = height - headingHeight;
+    page.drawRectangle({ x: left + pad, y: markTop - markHeight + pad, width: markWidth - 2 * pad, height: markHeight - 2 * pad,
+        borderColor: red, borderWidth: 1.5 });
+    for (const [index, [text, textSize]] of [['TEST', 14], ['MUSTER', 7], ['UNGÜLTIG', 7]].entries()) {
+        const textWidth = labelFont.widthOfTextAtSize(text, textSize);
+        page.drawText(text, { x: left + (markWidth - textWidth) / 2, y: markTop - markHeight / 2 + 8 - index * 10 - (index && 4),
+            size: textSize, font: labelFont, color: red });
+    }
+    let rowTop = markTop;
+    for (const { labels, values, height: rowHeight } of rows) {
+        page.drawRectangle({ x: left + markWidth, y: rowTop - rowHeight, width: width - markWidth, height: rowHeight,
+            borderColor: black, borderWidth: 0.25 });
+        for (const [column, lines, font, x] of [[0, labels, labelFont, left + markWidth], [1, values, valueFont, left + markWidth + labelWidth]]) {
+            for (const [index, line] of lines.entries()) {
+                page.drawText(line, { x: x + pad, y: rowTop - pad - 7 - index * leading, size, font, color: column ? black : red });
+            }
+        }
+        rowTop -= rowHeight;
+    }
+    page.pushOperators(popGraphicsState());
+
+    const [a, b, c, d, e, f] = matrix;
+    const corners = [[left, top - height], [left + width, top]].map(([x, y]) => [a * x + c * y + e, b * x + d * y + f]);
+    const { context } = document;
+    const value = context.register(context.obj({
+        Type: 'Sig', Filter: 'Adobe.PPKLite', SubFilter: 'ETSI.CAdES.detached',
+        ByteRange: [0, unsetRange, unsetRange, unsetRange],
+        Contents: PDFHexString.of('0'.repeat(signaturePlaceholder)),
+        M: PDFString.fromDate(signature.date),
+        Name: PDFHexString.fromText(signature.signer),
+        Reason: PDFHexString.fromText('UNGÜLTIGE TESTSIGNATUR, nur für Testdaten und Tests. INVALID TEST SIGNATURE, for test data and testing only.')
+    }));
+    const form = document.catalog.getOrCreateAcroForm();
+    const field = context.register(context.obj({
+        Type: 'Annot', Subtype: 'Widget', FT: 'Sig', F: 132, P: page.ref, V: value,
+        T: PDFString.of('Testsignatur ' + (form.normalizedEntries().Fields.size() + 1)),
+        Rect: [Math.min(corners[0][0], corners[1][0]), Math.min(corners[0][1], corners[1][1]),
+            Math.max(corners[0][0], corners[1][0]), Math.max(corners[0][1], corners[1][1])],
+        AP: { N: context.register(context.formXObject([], { BBox: [0, 0, 0, 0] })) }
+    }));
+    form.addField(field);
+    form.dict.set(PDFName.of('SigFlags'), PDFNumber.of(3));
+    page.node.addAnnot(field);
+}
+
+function signTestSignature(bytes) {
+    const text = new TextDecoder('latin1').decode(bytes);
+    const range = '/ByteRange [ 0 /********** /********** /********** ]';
+    const rangeAt = text.lastIndexOf(range);
+    const start = text.indexOf('<' + '0'.repeat(signaturePlaceholder) + '>', rangeAt);
+    const end = start + signaturePlaceholder + 2;
+    const ascii = (value, at) => bytes.set(Array.from(value, char => char.charCodeAt(0)), at);
+    ascii(`/ByteRange [ 0 ${start} ${end} ${bytes.length - end}`.padEnd(range.length - 1) + ']', rangeAt);
+    const signed = new Uint8Array(bytes.length - end + start);
+    signed.set(bytes.subarray(0, start));
+    signed.set(bytes.subarray(end), start);
+
+    const hex = data => Array.from(data, byte => byte.toString(16).padStart(2, '0')).join('');
+    const unhex = value => Uint8Array.from(value.match(/../g), pair => parseInt(pair, 16));
+    // DER: a tag, its length, then the concatenated contents (hex strings).
+    const der = (tag, ...parts) => {
+        const body = parts.join('');
+        const length = body.length / 2;
+        const size = length < 128 ? '' : length < 256 ? '81' : '82';
+        return tag + size + length.toString(16).padStart(size ? Number(size[1]) * 2 : 2, '0') + body;
+    };
+    const certificate = Uint8Array.from(atob(testSigner.certificate), char => char.charCodeAt(0));
+    const sha256Algorithm = der('30', '0609608648016503040201');
+    const idData = '06092a864886f70d010701';
+    const attributes = [
+        der('30', '06092a864886f70d010903', der('31', idData)),
+        der('30', '06092a864886f70d010904', der('31', der('04', sha256(signed)))),
+        der('30', '060b2a864886f70d010910022f', der('31', der('30', der('30', der('30', der('04', sha256(certificate)))))))
+    ].sort();
+    // RSASSA-PKCS1-v1_5 with SHA-256 over the DER SET of signed attributes.
+    const digestInfo = '3031300d060960864801650304020105000420' + sha256(unhex(der('31', ...attributes)));
+    const message = BigInt('0x0001' + 'ff'.repeat(256 - 3 - digestInfo.length / 2) + '00' + digestInfo);
+    let result = 1n;
+    for (let base = message, exponent = testSigner.privateExponent; exponent; exponent >>= 1n) {
+        if (exponent & 1n) result = result * base % testSigner.modulus;
+        base = base * base % testSigner.modulus;
+    }
+    const signerInfo = der('30', '020101', testSigner.issuerAndSerial, sha256Algorithm, der('a0', ...attributes),
+        '300d06092a864886f70d01010b0500', der('04', result.toString(16).padStart(512, '0')));
+    const signedData = der('30', '020101', der('31', sha256Algorithm), der('30', idData), der('a0', hex(certificate)), der('31', signerInfo));
+    ascii(der('30', '06092a864886f70d010702', der('a0', signedData)).padEnd(signaturePlaceholder, '0'), start + 1);
+    return bytes;
+}
+
 function getOutput(state) {
     if (state.output) return state.output;
     const edits = state.edits.slice();
     const rotations = new Map(state.rotations);
     const disclaimer = disclaimerSettings();
+    const signature = byId('signatureCheckbox').checked && [byId('signatureSigner').value, byId('signatureTime').value];
 
     const output = (async () => {
-        if (!edits.length && !rotations.size && !disclaimer.text) return state.bytes;
+        if (!edits.length && !rotations.size && !disclaimer.text && !signature) return state.bytes;
+        const signing = signature && testSignatureSettings(...signature);
         const document = await PDFDocument.load(state.bytes, { updateMetadata: false });
         const pages = document.getPages();
         const cache = new Map();
         // A PDF can share one indirect array of content streams across pages.
         // pdf-lib appends drawing operators to that array, so detach it first.
-        const drawnPages = disclaimer.text ? pages : new Set(edits.map(edit => pages[edit.page]));
+        const drawnPages = disclaimer.text ? pages : new Set([...edits.map(edit => pages[edit.page]), ...signature ? [pages.at(-1)] : []]);
         for (const page of drawnPages) {
             const contents = page.node.Contents();
             if (contents instanceof PDFArray) page.node.set(PDFName.Contents, contents.clone());
@@ -785,7 +988,12 @@ function getOutput(state) {
         for (const edit of edits) await drawEdit(document, pages[edit.page], cache, edit);
         if (disclaimer.text) await drawDisclaimer(document, pages, state.source, rotations, cache, disclaimer);
         if (state.signed) clearSignatures(document);
-        return document.save({ updateFieldAppearances: false });
+        if (!signing) return document.save({ updateFieldAppearances: false });
+        const values = [signing.signer, signing.signedAt, testSigner.issuer, testSigner.serial, ...testSignatureRows.map(row => row[1])];
+        drawTestSignature(document, pages.at(-1), signing, await document.embedFont(StandardFonts.HelveticaBold),
+            await fontFor(document, cache, 'helvetica', values.join(' ')));
+        // The signature is patched into the saved bytes, so its objects must not be compressed.
+        return signTestSignature(await document.save({ updateFieldAppearances: false, useObjectStreams: false }));
     })();
     state.output = output;
     void output.catch(() => {
@@ -1319,6 +1527,7 @@ for (const id of ['disclaimerCheckbox', 'disclaimerPosition', 'disclaimerColor',
     });
 }
 byId('disclaimerText').addEventListener('input', updateDisclaimerLabel);
+for (const id of ['signatureCheckbox', 'signatureSigner', 'signatureTime']) byId(id).addEventListener('change', updateDocument);
 for (const id of ['shapeType', 'shapeFill']) byId(id).addEventListener('change', updateFillOptions);
 byId('zoomSelect').addEventListener('change', event => {
     zoom = event.target.value;

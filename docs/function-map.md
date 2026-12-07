@@ -1,6 +1,6 @@
 # Browser function map
 
-This map lists all 143 definitions in `editor.mjs`, using line and column numbers from the Istanbul static inventory. See the [editor specification](specification.md) for acceptance criteria.
+This map lists all 168 definitions in `editor.mjs`, using line and column numbers from the Istanbul static inventory. See the [editor specification](specification.md) for acceptance criteria.
 
 `reports/function-coverage.json` records each definition's name, coordinates, call count, and passing tests. See [test evidence](test-evidence.md) for reproduction steps.
 
@@ -93,61 +93,86 @@ This map lists all 143 definitions in `editor.mjs`, using line and column number
 | 719:14 | Region layout | Fits the disclaimer into an available region. | E-F14 |
 | 719:55 | Region ranking | Orders regions by the largest readable font size, then width. | E-F14 |
 | 724:16 | drawDisclaimer | Positions and draws a disclaimer independently on each page. | E-F14 |
-| 763:10 | getOutput | Snapshots edits, protects shared content arrays, and returns a cached output or the original bytes. | E-F15–16, E-F20, E-N02–03 |
-| 769:21 | Output generation | Replays an immutable snapshot of the edits, rotations, and disclaimer. | E-F15, E-F16, E-F20, E-N02 |
-| 776:72 | Edited page lookup | Maps the annotation's page number to a page that needs new output. | E-F20, E-N02 |
-| 791:23 | Failed output cleanup | Allows the current output revision to be rebuilt after a failure. | E-F16, E-F20, E-N03 |
-| 797:10 | updateDocument | Invalidates the previous output after an edit and starts a new preview. | E-F06, E-F09, E-F11, E-F14–15, E-F20 |
-| 806:16 | annotationPaint | Prepares contrasting samples of the visible annotation appearances on the current viewport. | E-F08–09, E-F11, E-N02 |
-| 810:20 | paint | Uses PDF.js to render the annotations against the supplied backdrop within the raster cap. | E-F08–09, E-F11 |
-| 820:13 | Annotation operators | Includes the operators for annotation appearances and skips underlying page content. | E-F08–09, E-F11 |
-| 830:10 | coveredByAnnotation | Checks whether painted annotations obscure the backdrop across the clipped placement bounds. | E-F08–09, E-F11 |
-| 838:37 | Placement pixels | Reads the coverage samples inside the proposed placement area. | E-F08–09, E-F11 |
-| 840:23 | Backdrop comparison | Checks whether an underlying color changes the rendered sample. | E-F08–09, E-F11 |
-| 845:16 | renderPDFPreview | Renders the current page within pixel limits, displays only the finished current raster, and updates render errors. | E-F04–05, E-F20, E-N03, E-N05 |
-| 929:10 | selectTool | Selects a tool and its settings panel, color, canvas focusability, and accessible instruction. | E-F07, E-F10 |
-| 953:10 | updateFillOptions | Shows the fill choice for rectangles and ellipses and the fill color for a custom fill. | E-F07, E-F09 |
-| 959:10 | navigate | Moves by an allowed page offset and updates the preview. | E-F04 |
-| 968:10 | rotatePage | Updates and normalizes the current page's rotation increment. | E-F06 |
-| 977:10 | clearPlacement | Releases pointer capture and clears the point, starting position, keyboard cursor, and announcement. | E-F07–08, E-F10, E-F17 |
-| 988:10 | pointerPosition | Maps an event position into the visible page bounds. | E-F08 |
-| 990:22 | fraction | Clamps a fractional page coordinate to the range 0 to 1. | E-F08 |
-| 997:10 | showGuide | Displays the point or frame for the current gesture. | E-F08, E-F10 |
-| 998:21 | percent | Converts a fractional guide coordinate to a CSS percentage. | E-F08, E-F10 |
-| 1007:40 | pointerdown | Starts a gesture with the primary pointer and captures it. | E-F08, E-F09 |
-| 1020:40 | pointermove | Updates the guide with the active pointer's coordinates. | E-F08, E-F09 |
-| 1024:38 | pointerup | Places a text point, waits for the second point, or completes a graphic. | E-F08, E-F09 |
-| 1036:10 | placeAnnotation | Validates length and shape type and records an annotation with color, page, and coordinates. | E-F08–10 |
-| 1049:27 | Horizontal extent | Collects the horizontal coordinates of the proposed mark. | E-F08–09 |
-| 1050:27 | Vertical extent | Collects the vertical coordinates of the proposed mark. | E-F08–09 |
-| 1072:10 | editName | Names an edit for add and undo announcements. | E-F08–10, E-F19 |
-| 1076:36 | Preview keys | Moves the keyboard cursor, confirms placement, or cancels the gesture. | E-F10, E-N04 |
-| 1102:40 | Exact point event | Chooses a point given as page fractions; the CLI and MCP use it to place edits exactly. | E-F10, E-N08 |
-| 1104:10 | choosePoint | Sets the text anchor, the first corner, or places the annotation at a point, for the keyboard and the exact point event. | E-F10, E-N04, E-N08 |
-| 1116:10 | showPosition | Shows the guide and announces the position as percentages of the page. | E-F10, E-N04 |
-| 1124:10 | fitAnnotationText | Wraps and fits the text block using font metrics. Reports insufficient space. | E-F13 |
-| 1125:21 | measure | Returns line width at the selected font and size. | E-F13 |
-| 1126:21 | noSpace | Returns an error explaining that the available space is too small. | E-F13 |
-| 1135:24 | Wrapped line insertion | Stores the logical line and its paragraph offset after wrapping. | E-F12–13 |
-| 1139:27 | Line measurement in context | Measures a segment in its source paragraph or with standard font metrics. | E-F12–13 |
-| 1167:16 | applyText | Prepares and applies a draft snapshot once to its session. Clears the draft if it stayed unchanged. | E-F11–13, E-N03 |
-| 1194:44 | Text line coverage | Tests each nonblank wrapped line for coverage using visual whitespace, font metrics and baseline. | E-F11–13 |
-| 1209:49 | Logical annotation text | Combines wrapped lines to validate the embedded font. | E-F12–13 |
-| 1226:10 | updateDisclaimerLabel | Synchronizes the disclaimer switch label with the current disclaimer text. | E-F14 |
-| 1230:16 | exportPDF | Downloads the current session's output with a safe filename and handles errors, locking, and URL cleanup. | E-F16, E-N03 |
-| 1251:20 | URL revocation | Releases the download URL after 30 seconds. | E-F16, E-N03 |
-| 1262:10 | resetEditor | Restores the empty editor state. | E-F17, E-N03 |
-| 1283:38 | Drop-zone click | Opens the native file chooser. | E-F02, E-N04 |
-| 1284:40 | Drop-zone keys | Opens the file chooser with Enter or Space and controls the default browser action. | E-F02, E-N04 |
-| 1289:41 | Drag over | Allows the drop and highlights the drop zone. | E-F02 |
-| 1293:42 | Drag leave | Clears the drop-zone highlight. | E-F02 |
-| 1294:37 | File drop | Clears the highlight and passes the first dropped file to the loader. | E-F02 |
-| 1299:38 | File input change | Loads the selected file and clears the input so the same file can be selected again. | E-F02, E-F03 |
-| 1306:23 | Previous page | Passes an offset of −1 to navigation. | E-F04 |
-| 1307:19 | Next page | Passes an offset of +1 to navigation. | E-F04 |
-| 1314:68 | Tool selection | Selects the tool from its data-tool value and announces the change. | E-F07, E-F19 |
-| 1316:41 | Disclaimer change | Updates the label, invalidates the PDF, and starts rendering. | E-F14, E-F20 |
-| 1323:47 | Zoom change | Saves the selected zoom and renders the current page. | E-F05 |
-| 1327:47 | Debug toggle | Toggles diagnostic mode and calls setDebug. | E-F19 |
-| 1334:43 | Undo addition | Removes the latest annotation and updates the output. | E-F15 |
-| 1341:35 | Window resize | Renders the preview again in fit-to-width mode. | E-F05 |
+| 764:10 | sha256 | Hashes bytes with SHA-256 in plain JavaScript, which also works where `crypto.subtle` is unavailable. | E-F21 |
+| 767:26 | Prime test | Finds the first 64 primes for the SHA-256 constants. | E-F21 |
+| 770:26 | Round constant | Derives a SHA-256 round constant from a cube root. | E-F21 |
+| 771:36 | Initial hash | Derives a SHA-256 initial hash word from a square root. | E-F21 |
+| 777:20 | Rotate right | Rotates a 32-bit word. | E-F21 |
+| 790:45 | Hash update | Adds a compressed block to the running hash. | E-F21 |
+| 792:18 | Hex digest | Formats a hash word as hexadecimal. | E-F21 |
+| 816:10 | testSignatureSettings | Normalizes the signer and checks a UTC signing time, defaulting to now. | E-F21 |
+| 827:10 | drawTestSignature | Draws the PDF-AS-style block, marked invalid, upright at the bottom of the last page and adds the signature field. | E-F21 |
+| 842:18 | Signature text wrap | Wraps a cell's text at word breaks and then at characters. | E-F21 |
+| 843:9 | Signature text width | Measures text for word wrapping. | E-F21 |
+| 843:65 | Signature line split | Splits a line that is still wider than its cell. | E-F21 |
+| 858:11 | Signature row | Wraps a label and value and sizes the row. | E-F21 |
+| 864:48 | Signature height | Adds the row heights. | E-F21 |
+| 897:69 | Widget corner | Maps a block corner onto the rotated page for the widget rectangle. | E-F21 |
+| 920:10 | signTestSignature | Fills in the byte range and writes the CMS signature made with the published test key. | E-F21 |
+| 926:19 | ASCII patch | Writes ASCII text into the saved bytes. | E-F21 |
+| 926:62 | Character code | Converts a character to its byte. | E-F21 |
+| 932:17 | Hex encoder | Formats bytes as hexadecimal. | E-F21 |
+| 932:42 | Hex byte | Formats one byte. | E-F21 |
+| 933:19 | Hex decoder | Parses hexadecimal into bytes. | E-F21 |
+| 933:64 | Hex pair | Parses one byte. | E-F21 |
+| 935:17 | DER encoder | Encodes a tag, its length, and its contents. | E-F21 |
+| 941:71 | Certificate byte | Decodes the test certificate. | E-F21 |
+| 992:122 | Signature values | Collects the value texts that select the signature font. | E-F21 |
+| 964:10 | getOutput | Snapshots edits, protects shared content arrays, and returns a cached output or the original bytes. | E-F15–16, E-F20, E-N02–03 |
+| 971:21 | Output generation | Replays an immutable snapshot of the edits, rotations, and disclaimer. | E-F15, E-F16, E-F20, E-N02 |
+| 979:76 | Edited page lookup | Maps the annotation's page number to a page that needs new output. | E-F20, E-N02 |
+| 999:23 | Failed output cleanup | Allows the current output revision to be rebuilt after a failure. | E-F16, E-F20, E-N03 |
+| 1005:10 | updateDocument | Invalidates the previous output after an edit and starts a new preview. | E-F06, E-F09, E-F11, E-F14–15, E-F20 |
+| 1014:16 | annotationPaint | Prepares contrasting samples of the visible annotation appearances on the current viewport. | E-F08–09, E-F11, E-N02 |
+| 1018:20 | paint | Uses PDF.js to render the annotations against the supplied backdrop within the raster cap. | E-F08–09, E-F11 |
+| 1028:13 | Annotation operators | Includes the operators for annotation appearances and skips underlying page content. | E-F08–09, E-F11 |
+| 1038:10 | coveredByAnnotation | Checks whether painted annotations obscure the backdrop across the clipped placement bounds. | E-F08–09, E-F11 |
+| 1046:37 | Placement pixels | Reads the coverage samples inside the proposed placement area. | E-F08–09, E-F11 |
+| 1048:23 | Backdrop comparison | Checks whether an underlying color changes the rendered sample. | E-F08–09, E-F11 |
+| 1053:16 | renderPDFPreview | Renders the current page within pixel limits, displays only the finished current raster, and updates render errors. | E-F04–05, E-F20, E-N03, E-N05 |
+| 1137:10 | selectTool | Selects a tool and its settings panel, color, canvas focusability, and accessible instruction. | E-F07, E-F10 |
+| 1161:10 | updateFillOptions | Shows the fill choice for rectangles and ellipses and the fill color for a custom fill. | E-F07, E-F09 |
+| 1167:10 | navigate | Moves by an allowed page offset and updates the preview. | E-F04 |
+| 1176:10 | rotatePage | Updates and normalizes the current page's rotation increment. | E-F06 |
+| 1185:10 | clearPlacement | Releases pointer capture and clears the point, starting position, keyboard cursor, and announcement. | E-F07–08, E-F10, E-F17 |
+| 1196:10 | pointerPosition | Maps an event position into the visible page bounds. | E-F08 |
+| 1198:22 | fraction | Clamps a fractional page coordinate to the range 0 to 1. | E-F08 |
+| 1205:10 | showGuide | Displays the point or frame for the current gesture. | E-F08, E-F10 |
+| 1206:21 | percent | Converts a fractional guide coordinate to a CSS percentage. | E-F08, E-F10 |
+| 1215:40 | pointerdown | Starts a gesture with the primary pointer and captures it. | E-F08, E-F09 |
+| 1228:40 | pointermove | Updates the guide with the active pointer's coordinates. | E-F08, E-F09 |
+| 1232:38 | pointerup | Places a text point, waits for the second point, or completes a graphic. | E-F08, E-F09 |
+| 1244:10 | placeAnnotation | Validates length and shape type and records an annotation with color, page, and coordinates. | E-F08–10 |
+| 1257:27 | Horizontal extent | Collects the horizontal coordinates of the proposed mark. | E-F08–09 |
+| 1258:27 | Vertical extent | Collects the vertical coordinates of the proposed mark. | E-F08–09 |
+| 1280:10 | editName | Names an edit for add and undo announcements. | E-F08–10, E-F19 |
+| 1284:36 | Preview keys | Moves the keyboard cursor, confirms placement, or cancels the gesture. | E-F10, E-N04 |
+| 1310:40 | Exact point event | Chooses a point given as page fractions; the CLI and MCP use it to place edits exactly. | E-F10, E-N08 |
+| 1312:10 | choosePoint | Sets the text anchor, the first corner, or places the annotation at a point, for the keyboard and the exact point event. | E-F10, E-N04, E-N08 |
+| 1324:10 | showPosition | Shows the guide and announces the position as percentages of the page. | E-F10, E-N04 |
+| 1332:10 | fitAnnotationText | Wraps and fits the text block using font metrics. Reports insufficient space. | E-F13 |
+| 1333:21 | measure | Returns line width at the selected font and size. | E-F13 |
+| 1334:21 | noSpace | Returns an error explaining that the available space is too small. | E-F13 |
+| 1343:24 | Wrapped line insertion | Stores the logical line and its paragraph offset after wrapping. | E-F12–13 |
+| 1347:27 | Line measurement in context | Measures a segment in its source paragraph or with standard font metrics. | E-F12–13 |
+| 1375:16 | applyText | Prepares and applies a draft snapshot once to its session. Clears the draft if it stayed unchanged. | E-F11–13, E-N03 |
+| 1402:44 | Text line coverage | Tests each nonblank wrapped line for coverage using visual whitespace, font metrics and baseline. | E-F11–13 |
+| 1417:49 | Logical annotation text | Combines wrapped lines to validate the embedded font. | E-F12–13 |
+| 1434:10 | updateDisclaimerLabel | Synchronizes the disclaimer switch label with the current disclaimer text. | E-F14 |
+| 1438:16 | exportPDF | Downloads the current session's output with a safe filename and handles errors, locking, and URL cleanup. | E-F16, E-N03 |
+| 1459:20 | URL revocation | Releases the download URL after 30 seconds. | E-F16, E-N03 |
+| 1470:10 | resetEditor | Restores the empty editor state. | E-F17, E-N03 |
+| 1491:38 | Drop-zone click | Opens the native file chooser. | E-F02, E-N04 |
+| 1492:40 | Drop-zone keys | Opens the file chooser with Enter or Space and controls the default browser action. | E-F02, E-N04 |
+| 1497:41 | Drag over | Allows the drop and highlights the drop zone. | E-F02 |
+| 1501:42 | Drag leave | Clears the drop-zone highlight. | E-F02 |
+| 1502:37 | File drop | Clears the highlight and passes the first dropped file to the loader. | E-F02 |
+| 1507:38 | File input change | Loads the selected file and clears the input so the same file can be selected again. | E-F02, E-F03 |
+| 1514:23 | Previous page | Passes an offset of −1 to navigation. | E-F04 |
+| 1515:19 | Next page | Passes an offset of +1 to navigation. | E-F04 |
+| 1522:68 | Tool selection | Selects the tool from its data-tool value and announces the change. | E-F07, E-F19 |
+| 1524:41 | Disclaimer change | Updates the label, invalidates the PDF, and starts rendering. | E-F14, E-F20 |
+| 1532:47 | Zoom change | Saves the selected zoom and renders the current page. | E-F05 |
+| 1536:47 | Debug toggle | Toggles diagnostic mode and calls setDebug. | E-F19 |
+| 1543:43 | Undo addition | Removes the latest annotation and updates the output. | E-F15 |
+| 1550:35 | Window resize | Renders the preview again in fit-to-width mode. | E-F05 |

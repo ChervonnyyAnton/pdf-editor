@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.0
+
+### New
+
+- **Test signature (fake, invalid).** “Add an invalid test signature” signs the last page for test data. The visible block follows the Austrian PDF-AS signature block used by A-Trust PDF Sign and ID Austria (formerly Handy-Signatur). The PDF carries a PAdES `ETSI.CAdES.detached` signature made with a published test key and a self-signed `MUSTER Testsignatur – UNGÜLTIG` certificate, so validators report it as untrusted. The block states in German and English that the signature is fake, invalid and only for test data and testing. The CLI accepts `--test-signature` and `--signed-at`, and MCP accepts `testSignature`. With the same signing time every interface produces the same bytes.
+
 ## 3.0.0
 
 ### New

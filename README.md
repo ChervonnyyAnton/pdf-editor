@@ -12,6 +12,14 @@ PDF Editor can be used in four ways: the web app on GitHub Pages, the offline si
 
 `pdf-editor.html` is the whole editor in one file, with every library, font and PDF.js resource embedded. Download it from the [latest release](https://github.com/ChervonnyyAnton/pdf-editor/releases/latest) or from [GitHub Pages](https://chervonnyyanton.github.io/pdf-editor/pdf-editor.html), then open it from disk in any current browser. It makes no network requests. Settings saved from a file are stored by the browser for local files, which some browsers share between all local pages or clear.
 
+## Test signature (fake, invalid)
+
+For test data, PDF Editor can sign the last page with a **fake signature**. It looks like the Austrian PDF-AS signature block produced by [A-Trust PDF Sign](https://www.a-trust.at/pdfsign) with ID Austria (formerly Handy-Signatur): signer, UTC signing time, issuer, serial number, verification note and notice. The PDF also carries a real PAdES signature structure (`ETSI.CAdES.detached`), so signature panels and tools such as `pdfsig` can read it.
+
+**The signature is invalid and has no legal effect.** It is made with a test key that is published in this repository, so anyone can produce it. Its certificate is self-signed and named `MUSTER Testsignatur – UNGÜLTIG`, so validators report it as untrusted. The block says so in German and English and uses a TEST mark instead of any official logo. It is not an electronic signature under eIDAS. Use it only to test software and workflows with test data. For a real signature, use [A-Trust PDF Sign](https://www.a-trust.at/pdfsign) or the [signature services of oesterreich.gv.at](https://www.oesterreich.gv.at/de/landingpages/pdf_signatur_services), and verify signatures at [signaturpruefung.gv.at](https://www.signaturpruefung.gv.at).
+
+Turn on “Add an invalid test signature”, enter a signer and, optionally, a signing time such as `2026-12-07T10:15:00Z`; empty means now. The same input and signing time give the same file in every interface.
+
 ## CLI and MCP
 
 Use the bundled browser engine from a terminal or a local MCP client. [Install PDF Editor CLI and MCP](local/README.md)
