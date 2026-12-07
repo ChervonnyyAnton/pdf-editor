@@ -37,6 +37,12 @@ const paper = byId('previewPaper');
 const guide = byId('canvasGuide');
 const previewError = byId('previewError');
 const preview = byId('main-preview');
+const sidebar = byId('sidebar');
+const sidebarResizer = byId('sidebarResizer');
+const appLayout = sidebar.parentElement;
+const SIDEBAR_MIN = 300;
+const SIDEBAR_MAX = 720;
+const SIDEBAR_DEFAULT = 460;
 const fileInput = byId('fileInput');
 const uploadZone = byId('uploadZone');
 const toolButtons = Array.from(document.querySelectorAll('[data-tool]'));
@@ -1749,11 +1755,46 @@ byId('undoBtn').addEventListener('click', () => {
     if (!session.edits.length) canvas.focus();
 });
 let previewWidth = preview.clientWidth;
-window.addEventListener('resize', () => {
+function syncPreviewWidth() {
     const width = preview.clientWidth;
     if (zoom === 'fit-width' && width !== previewWidth) void renderPDFPreview({ keepTextAnchor: true });
     previewWidth = width;
+}
+function setSidebarWidth(width) {
+    const max = Math.min(SIDEBAR_MAX, Math.floor(window.innerWidth * 0.65));
+    const next = Math.round(Math.max(SIDEBAR_MIN, Math.min(max, width)));
+    document.documentElement.style.setProperty('--sidebar-width', next + 'px');
+    sidebarResizer.setAttribute('aria-valuenow', String(next));
+    sidebarResizer.setAttribute('aria-valuemax', String(max));
+    syncPreviewWidth();
+}
+let resizingSidebar = false;
+function stopSidebarResize() {
+    resizingSidebar = false;
+    appLayout.classList.remove('resizing');
+}
+sidebarResizer.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    resizingSidebar = true;
+    sidebarResizer.setPointerCapture(event.pointerId);
+    appLayout.classList.add('resizing');
 });
+sidebarResizer.addEventListener('pointermove', event => {
+    if (!resizingSidebar) return;
+    setSidebarWidth(event.clientX - sidebar.getBoundingClientRect().left);
+});
+sidebarResizer.addEventListener('pointerup', stopSidebarResize);
+sidebarResizer.addEventListener('pointercancel', stopSidebarResize);
+sidebarResizer.addEventListener('keydown', event => {
+    const step = event.shiftKey ? 50 : 20;
+    const current = sidebar.getBoundingClientRect().width;
+    const widths = { ArrowLeft: current - step, ArrowRight: current + step, Home: SIDEBAR_MIN, End: SIDEBAR_MAX };
+    if (!(event.key in widths)) return;
+    event.preventDefault();
+    setSidebarWidth(widths[event.key]);
+});
+sidebarResizer.addEventListener('dblclick', () => setSidebarWidth(SIDEBAR_DEFAULT));
+window.addEventListener('resize', syncPreviewWidth);
 
 loadConfig();
 applyConfig({ resetZoom: true });

@@ -63,7 +63,8 @@
     "desktop tall previews scroll while the sidebar remains in view",
     "fit width prevents horizontal scrolling when page height changes",
     "print retains the entire preview at fixed zoom",
-    "limits raster dimensions and area without moving PDF coordinates at DPR two"
+    "limits raster dimensions and area without moving PDF coordinates at DPR two",
+    "sidebar resizer adjusts width by pointer and keyboard and updates fit-width preview"
   ],
   "E-F06": [
     "renders original content and keeps edits across page changes, rotation and repeat exports",
@@ -317,7 +318,8 @@
     "opens and downloads an unmodified PDF byte-for-byte at phone width using only the app origin",
     "two-click shapes and styled text export at phone width",
     "file picker, keyboard and drop states support repeated uppercase files and three size units",
-    "keyboard placement announces coordinates and clears interrupted or secondary gestures"
+    "keyboard placement announces coordinates and clears interrupted or secondary gestures",
+    "sidebar resizer adjusts width by pointer and keyboard and updates fit-width preview"
   ],
   "E-N05": [
     "keeps point sizes and explicit blank lines on a rotated cropped UserUnit page",

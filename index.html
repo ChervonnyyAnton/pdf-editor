@@ -29,6 +29,7 @@
             --success: #2e8555;
             --radius: 8px;
             --shadow: 0 2px 8px rgba(0,0,0,0.08);
+            --sidebar-width: 460px;
         }
 
         *, *::before, *::after { box-sizing: border-box; }
@@ -99,18 +100,54 @@
             display: flex;
             min-height: calc(100vh - 60px);
         }
+        .app-layout.resizing {
+            user-select: none;
+            cursor: col-resize;
+        }
 
         /* ── Sidebar (Tools) ─────────────────────────────── */
         .sidebar {
-            width: 340px;
+            width: var(--sidebar-width);
             min-width: 300px;
+            max-width: min(720px, 65vw);
+            flex-shrink: 0;
             background: var(--bg-card);
-            border-right: 1px solid var(--border);
             padding: 0.75rem;
             overflow-y: auto;
             display: flex;
             flex-direction: column;
             gap: 0.5rem;
+        }
+
+        /* ── Sidebar resizer ─────────────────────────────── */
+        .sidebar-resizer {
+            width: 10px;
+            flex-shrink: 0;
+            cursor: col-resize;
+            background: var(--bg);
+            border-left: 1px solid var(--border);
+            border-right: 1px solid var(--border);
+            position: relative;
+            touch-action: none;
+            transition: background 0.15s;
+        }
+        .sidebar-resizer::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 2px;
+            height: 32px;
+            background: var(--border);
+            border-radius: 2px;
+            transform: translate(-50%, -50%);
+            transition: background 0.15s;
+        }
+        .sidebar-resizer:hover, .sidebar-resizer:focus-visible, .app-layout.resizing .sidebar-resizer {
+            background: rgba(46,133,85,0.14);
+        }
+        .sidebar-resizer:hover::after, .sidebar-resizer:focus-visible::after, .app-layout.resizing .sidebar-resizer::after {
+            background: var(--primary);
         }
 
         /* ── Main (Preview) ─────────────────────────────── */
@@ -253,7 +290,6 @@
             font-size: 0.8rem;
             font-family: inherit;
             cursor: pointer;
-            transition: all 0.2s;
             color: var(--text);
         }
         .tool-btn[hidden] { display: none; }
@@ -558,10 +594,12 @@
             .sidebar {
                 width: 100%;
                 min-width: 0;
+                max-width: none;
                 border-right: none;
                 border-bottom: 1px solid var(--border);
                 overflow-y: auto;
             }
+            .sidebar-resizer { display: none; }
             .main-preview { padding: 0.75rem; min-height: auto; }
             .main-preview { max-height: none; overflow-y: visible; }
         }
@@ -584,7 +622,7 @@
 
         /* ── Print ──────────────────────────────────────── */
         @media print {
-            .sidebar, .app-header, .app-footer, .btn-row, .debug-panel, #toast-container, .config-editor {
+            .sidebar, .sidebar-resizer, .app-header, .app-footer, .btn-row, .debug-panel, #toast-container, .config-editor {
                 display: none !important;
             }
             .app-layout { min-height: 0; }
@@ -867,6 +905,8 @@
             <div class="debug-panel" id="debugPanel" aria-live="polite"></div>
         </div>
 
+        <div class="sidebar-resizer" id="sidebarResizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-controls="sidebar" aria-valuemin="300" aria-valuemax="720" aria-valuenow="460" tabindex="0"></div>
+
         <!-- ═══ Preview ═══ -->
         <main class="main-preview" id="main-preview" tabindex="-1">
             <div class="no-file-message" id="noFileMessage">
@@ -897,10 +937,10 @@
 <script type="application/json" id="defaultConfig">
 {
     "_description": "PDF Editor Configuration — Editable on-page. Supports editing existing PDFs with text, annotations, and disclaimer overlay.",
-    "_version": "3.2.1",
+    "_version": "3.3.0",
     "app": {
         "name": "PDF Editor",
-        "version": "3.2.1",
+        "version": "3.3.0",
         "lang": "en"
     },
     "disclaimer": {

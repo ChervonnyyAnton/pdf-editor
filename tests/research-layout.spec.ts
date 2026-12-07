@@ -160,3 +160,65 @@ test('print retains the entire preview at fixed zoom', async ({ page, browserNam
     await page.emulateMedia({ media: 'screen' });
   }
 });
+
+test('sidebar resizer adjusts width by pointer and keyboard and updates fit-width preview', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await openPages(page);
+  await page.locator('#zoomSelect').selectOption('fit-width');
+  const sidebar = page.locator('#sidebar');
+  const resizer = page.locator('#sidebarResizer');
+  await expect(sidebar).toHaveCSS('width', '460px');
+  await expect(resizer).toHaveAttribute('aria-valuenow', '460');
+  const initialCanvasWidth = (await canvas(page).boundingBox())!.width;
+
+  const box = (await resizer.boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+
+  // Non-primary click, stray move, and stray pointerup are ignored.
+  await page.mouse.move(cx, cy);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(cx + 80, cy);
+  await page.mouse.up({ button: 'right' });
+  await expect(sidebar).toHaveCSS('width', '460px');
+
+  // Pointer drag widens the sidebar and shrinks the fit-width canvas.
+  await page.mouse.move(cx, cy);
+  await page.mouse.down({ button: 'left' });
+  await page.mouse.move(cx + 120, cy);
+  await page.mouse.up({ button: 'left' });
+  await expect(sidebar).toHaveCSS('width', '585px');
+  await expect(resizer).toHaveAttribute('aria-valuenow', '585');
+  await expect.poll(async () => (await canvas(page).boundingBox())!.width).toBeLessThan(initialCanvasWidth);
+
+  // Pointer cancel stops an active drag.
+  const box2 = (await resizer.boundingBox())!;
+  await resizer.dispatchEvent('pointerdown', { button: 0, pointerId: 1, clientX: box2.x + 5, clientY: cy });
+  await resizer.dispatchEvent('pointermove', { pointerId: 1, clientX: box2.x - 40, clientY: cy });
+  await resizer.dispatchEvent('pointercancel', { pointerId: 1 });
+  const afterCancel = (await sidebar.boundingBox())!.width;
+  expect(afterCancel).toBeLessThan(585);
+
+  // Keyboard resizing, clamping, ignored keys, and double-click reset.
+  await resizer.focus();
+  await resizer.press('a');
+  await resizer.press('ArrowRight');
+  await expect(resizer).toHaveAttribute('aria-valuenow', String(Math.round(afterCancel) + 20));
+  await resizer.press('Shift+ArrowLeft');
+  await expect(resizer).toHaveAttribute('aria-valuenow', String(Math.round(afterCancel) + 20 - 50));
+  await resizer.press('Home');
+  await expect(sidebar).toHaveCSS('width', '300px');
+  await resizer.press('End');
+  await expect(sidebar).toHaveCSS('width', '720px');
+  await resizer.dblclick();
+  await expect(sidebar).toHaveCSS('width', '460px');
+  await expect.poll(async () => (await canvas(page).boundingBox())!.width).toBeCloseTo(initialCanvasWidth, 1);
+
+  // Narrow viewport and print hide the resizer.
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect(resizer).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.emulateMedia({ media: 'print' });
+  await expect(resizer).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+});

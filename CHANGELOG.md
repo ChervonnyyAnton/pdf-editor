@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.3.0
+
+### New
+
+- **Wider, resizable toolbar sidebar.** The desktop sidebar now defaults to `460px` and can be resized between `300px` and `min(720px, 65vw)` via the vertical splitter (`#sidebarResizer`) using pointer drag, keyboard (`ArrowLeft`/`ArrowRight`, `Shift` for larger steps, `Home`/`End`), or double-click to reset.
+
+### Fixed
+
+- Removed the `.tool-btn` CSS transition so active-tool state changes immediately without transient mid-transition contrast failures.
+
 ## 3.2.1
 
 ### Fixed
