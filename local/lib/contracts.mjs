@@ -15,6 +15,8 @@ export const operation = z.discriminatedUnion('type', [
     z.strictObject({ type: z.literal('ellipse'), ...closedShape }),
     z.strictObject({ type: z.literal('arrow'), ...mark }),
     z.strictObject({ type: z.literal('rotate'), page, degrees: z.union([z.literal(90), z.literal(180), z.literal(270)]) }),
+    // Moves an addition from a point on it, or resizes it from one of its corners or ends, with the Select tool.
+    z.strictObject({ type: z.literal('drag'), page, from: point, to: point }),
     z.strictObject({ type: z.literal('undo') }),
 ]);
 
@@ -29,5 +31,7 @@ export const editInput = inspectInput.extend({
     testSignature: z.strictObject({
         signer: z.string().min(1).max(100),
         signedAt: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/).optional(),
+        // sample: MUSTER banner and TEST mark. realistic: the neutral layout, for testing document classifiers.
+        style: z.enum(['sample', 'realistic']).default('sample'),
     }).optional(),
 });

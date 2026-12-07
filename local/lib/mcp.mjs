@@ -35,7 +35,7 @@ export async function serveMcp(version) {
         annotations: { readOnlyHint: true, openWorldHint: false },
     }, handler(inspectPDF));
     server.registerTool('pdf_editor_edit', {
-        description: 'Apply an ordered plan of text additions, highlights, underlines, shapes, rotations, or undo to a local PDF. Rectangles and ellipses accept an optional fillColor (#RRGGBB, or "same" for the outline color). Write a new PDF at output. Keep allowRemoveSignatures false unless the owner explicitly approves signature removal. testSignature adds a FAKE, invalid PDF-AS-style signature for test data only: never present it as a real signature.',
+        description: 'Apply an ordered plan of text additions, highlights, underlines, shapes, rotations, drags, or undo to a local PDF. A drag moves an addition from a point on it, or resizes or reshapes it from a corner or end, to another point. Rectangles and ellipses accept an optional fillColor (#RRGGBB, or "same" for the outline color). Write a new PDF at output. Keep allowRemoveSignatures false unless the owner explicitly approves signature removal. testSignature adds a FAKE, invalid PDF-AS-style signature for test data only: never present it as a real signature. Its style is sample (MUSTER banner) or realistic (neutral layout, for testing document classifiers).',
         inputSchema: editInput,
         outputSchema: z.object({ output: z.string(), pages: z.number(), operations: z.number() }),
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },

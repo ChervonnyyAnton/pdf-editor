@@ -141,6 +141,12 @@ async function editOperation(page, op, number, textStyle) {
         await status(page, { since, number });
         return;
     }
+    if (op.type === 'drag') {
+        await button(page, 'Select').click();
+        await canvas(page).evaluate((surface, detail) => surface.dispatchEvent(new CustomEvent('dragpoints', { detail })), { from: op.from, to: op.to });
+        await status(page, { since, number });
+        return;
+    }
     const shape = shapeNames[op.type];
     const tool = button(page, toolLabels[shape ? 'shape' : op.type]);
     if (!(await tool.isVisible())) throw new Error(`The ${op.type} tool is disabled by the configuration.`);
@@ -215,6 +221,7 @@ export async function editPDF(request, signal) {
             await page.getByLabel('Add an invalid test signature').check();
             await page.getByLabel('Signer', { exact: true }).fill(testSignature.signer);
             await page.getByLabel('Signing time (UTC)').fill(testSignature.signedAt ?? '');
+            await page.getByLabel('Style', { exact: true }).selectOption(testSignature.style);
         }
         const pages = await open(page, source);
         const textStyle = await page.evaluate(() => ({

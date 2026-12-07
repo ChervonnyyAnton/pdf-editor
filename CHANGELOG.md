@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.2.0
+
+### New
+
+- **Move, resize and reshape additions.** With Select, drag a text, highlight, underline or shape to move it, or drag a corner or end to resize or reshape it, until you reset the editor. Text only moves, and an underline stays horizontal. Keyboard: Enter selects the next addition on the page, the arrow keys move it, Alt with the arrow keys moves its end or corner, Shift takes larger steps, Escape clears the selection. The CLI and MCP accept a `drag` operation with `from` and `to` page fractions and use the same code.
+- **Test signature style.** “Style” chooses *Clearly fake* (MUSTER banner and TEST mark, the default) or *Close to real*: the neutral PDF-AS layout without banner, logo or trust claim, for testing how document management systems and LLM classifiers handle signature blocks. Both use the same invalid test certificate and state that the signature has no legal effect. The CLI accepts `--signature-style`, and MCP accepts `testSignature.style`.
+
+### Fixed
+
+- A browser test read the page before it was drawn again after Reset.
+
 ## 3.1.0
 
 ### New

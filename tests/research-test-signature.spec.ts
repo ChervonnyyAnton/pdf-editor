@@ -79,6 +79,27 @@ test('draws the test signature upright on a rotated last page and wraps long Uni
   expect(text.replace(/\s/g, '')).toContain('W'.repeat(80));
 });
 
+test('draws the close-to-real style without the MUSTER banner, still marked as a test without legal effect', async ({ page }) => {
+  await page.goto('./');
+  await open(page, await source());
+  await page.getByLabel('Style', { exact: true }).selectOption('realistic');
+  await sign(page, 'Max Mustermann', '2026-12-07T10:15:00Z');
+  const path = await download(page);
+  const report = execFileSync('pdfsig', [path], { encoding: 'utf8' });
+  expect(report).toContain('Signer Certificate Common Name: MUSTER Testsignatur – UNGÜLTIG');
+  expect(report).toContain('Signature is Valid');
+  expect(report).toContain('Certificate issuer is unknown');
+  const text = execFileSync('pdftotext', ['-f', '2', '-l', '2', path, '-'], { encoding: 'utf8' }).replace(/\s+/g, ' ');
+  for (const expected of ['SIGNATUR', 'Unterzeichner', 'Max Mustermann', 'Methode', 'ETSI.CAdES.detached, RSA-SHA256',
+    'Hinweis', 'Testsignatur ohne Rechtswirkung.', 'MUSTER Testsignatur – UNGÜLTIG']) {
+    expect(text).toContain(expected);
+  }
+  // The URL wraps at its slashes.
+  expect(text.replace(/ /g, '')).toContain('https://www.signaturpruefung.gv.at');
+  for (const banner of ['MUSTER – UNGÜLTIGE TESTSIGNATUR', 'SAMPLE – INVALID', 'TEST ']) expect(text).not.toContain(banner);
+  expect((await readFile(path)).toString('latin1')).toMatch(/\/Reason <FEFF0054006500730074007300690067006E0061007400750072/i);
+});
+
 test('rejects an empty or overlong signer and impossible signing times', async ({ page }) => {
   await page.goto('./');
   await open(page, await source());

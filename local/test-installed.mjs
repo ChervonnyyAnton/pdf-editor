@@ -114,6 +114,23 @@ try {
     assert.match(texts[1], /0 0 0 rg[^]*10 Tf/, 'the second text uses the default black 10 pt');
     assert.match(overlay, /\n0 0 m\n0 380 l\n600 380 l\n600 0 l\n/, 'the rectangle reaches the page edges exactly');
 
+    // A drag moves an addition from a point on it and resizes it from a corner, like the Select tool.
+    const dragPlan = path.join(temporary, 'drag.json');
+    const dragOutput = path.join(temporary, 'drag.pdf');
+    await writeFile(dragPlan, JSON.stringify([
+        { type: 'rectangle', from: [0.1, 0.1], to: [0.3, 0.3] },
+        { type: 'drag', from: [0.2, 0.2], to: [0.5, 0.4] },
+        { type: 'drag', from: [0.6, 0.5], to: [0.9, 0.9] },
+    ]));
+    json('edit', source, dragOutput, '--operations', dragPlan, '--disclaimer', 'off');
+    const dragged = await PDFDocument.load(await readFile(dragOutput));
+    const draggedContents = dragged.getPage(0).node.Contents();
+    const draggedOverlay = Buffer.from(decodePDFRawStream(dragged.context.lookup(draggedContents.get(draggedContents.size() - 1), PDFRawStream)).decode()).toString('latin1');
+    const [, x, y, height, width] = draggedOverlay.match(/1 0 0 1 ([\d.]+) ([\d.]+) cm[^]*?\n0 0 m\n0 ([\d.]+) l\n([\d.]+) /).map(Number);
+    assert.deepEqual([x, y, width, height].map(Math.round), [240, 76, 300, 456], 'the rectangle was moved, then resized from its corner');
+    await writeFile(dragPlan, JSON.stringify([{ type: 'drag', from: [0.5, 0.5], to: [0.6, 0.6] }]));
+    assert.throws(() => run('edit', source, path.join(temporary, 'no-drag.pdf'), '--operations', dragPlan), /Operation 1 \(drag\): There is no addition at this point/);
+
     // A fake test signature: deterministic for a fixed signing time, cryptographically intact, marked invalid.
     const signedPlan = path.join(temporary, 'test-signature.pdf');
     const testSignature = { signer: 'Max Mustermann', signedAt: '2026-12-07T10:15:00Z' };
@@ -121,6 +138,15 @@ try {
     const testSigned = await readFile(signedPlan);
     assert.match(testSigned.toString('latin1'), /\/SubFilter \/ETSI\.CAdES\.detached/);
     assert.match(testSigned.toString('latin1'), /\/T \(Testsignatur 1\)/);
+    // The close-to-real style replaces the MUSTER banner and its reason; the test certificate stays.
+    const realisticPlan = path.join(temporary, 'realistic-signature.pdf');
+    json('edit', source, realisticPlan, '--disclaimer', 'off', '--test-signature', testSignature.signer, '--signed-at', testSignature.signedAt,
+        '--signature-style', 'realistic');
+    const realistic = (await readFile(realisticPlan)).toString('latin1');
+    const reason = text => 'FEFF' + Buffer.from(text, 'utf16le').swap16().toString('hex');
+    assert.ok(realistic.toLowerCase().includes(reason('Testsignatur ohne Rechtswirkung.').toLowerCase()));
+    assert.ok(!testSigned.toString('latin1').toLowerCase().includes(reason('Testsignatur ohne Rechtswirkung.').toLowerCase()));
+    assert.throws(() => run('edit', source, path.join(temporary, 'bad-style.pdf'), '--test-signature', 'A', '--signature-style', 'real'), /style/);
 
     const requireInstalled = createRequire(bin);
     const sdk = async suffix => import(pathToFileURL(requireInstalled.resolve(`@modelcontextprotocol/sdk/${suffix}`)).href);
