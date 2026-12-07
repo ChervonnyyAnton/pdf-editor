@@ -41,7 +41,7 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     await expect(page.locator('.sidebar')).toBeVisible();
     await expect(page.locator('.main-preview')).toBeVisible();
     await expect(page.locator('#debugToggle')).toBeVisible();
-    await expect(page.locator('.sidebar')).toHaveCSS('width', '340px');
+    await expect(page.locator('.sidebar')).toHaveCSS('width', '460px');
     await expect(page.locator('.app-header h1')).toContainText('PDF Editor');
     await expect(page.locator('.app-header .subtitle')).toHaveText('Add text and annotations to PDFs');
     await expect(page.locator('#uploadZone')).toBeVisible();
@@ -614,13 +614,13 @@ test.describe('PDF Editor — Comprehensive E2E + Visual Validation', () => {
     const sidebarWidth = await page.locator('.sidebar').evaluate(el =>
       window.getComputedStyle(el).width
     );
-    expect(sidebarWidth).not.toBe('340px');
+    expect(sidebarWidth).not.toBe('460px');
   });
 
   test('17.2 — normal layout restored on wide viewport', async ({ page }) => {
     await page.setViewportSize({ width: 1200, height: 900 });
     await page.waitForTimeout(500);
-    await expect(page.locator('.sidebar')).toHaveCSS('width', '340px');
+    await expect(page.locator('.sidebar')).toHaveCSS('width', '460px');
   });
 
   // ═══════════════════════════════════════════════════════════
